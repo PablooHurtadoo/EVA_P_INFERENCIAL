@@ -1,0 +1,79 @@
+---
+title: "EP1"
+author: "Grupo 9"
+date: "2026-09-24"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+  library(dplyr)
+  library(ggplot2)
+  
+```
+
+Justificación Elección de variables:
+
+Se escogerán las variables sexo y datos de trabajo, las cuales son del tipo cualitativa nominal, ya que necesitamos analizar como se distribuyen las distintas modalidades de trabajo dependiendo del sexo de la persona.
+
+En un principio se habian escogido las variables sexo y horas de trabajo lo cual notamos que estaba incorrecto ya que la pregunta hacia referencia a la variable del sexo y tipo de trabajo, el tipo se variable se mantuvo para este caso que de tipo cualitativa nominal.
+
+```{r}
+#Bloque para filtrar datos
+datos<- read.csv("EP01-Datos-Casen2024-RM.csv",stringsAsFactors = TRUE)
+datos2<- datos %>% select(sexo,tipo_trab)
+datos3<- na.omit(datos2)
+
+#Tabla
+
+tabla_frecuencias <- table(datos3$tipo_trab, datos3$sexo)
+tabla_porcentajes <- prop.table(tabla_frecuencias, margin = 2) * 100
+
+round(tabla_porcentajes,2)
+
+```
+Sección de análisis:
+
+Notamos que ambas variables son categoricas(Estan expresando una caracteristica de las personas), no se pueden calcular promedios, por lo tanto la forma adecuada de medir, es la tabla de frecuencias relativas condicionales (Porcentajes por columnas)
+
+Aquí tambien se realizao una corrección en el estadítico utilizado ya que en un principo queriamos trabajarlo como la media , pero notamos que al ser variable cualitativas es imposible trabajar con la media, por lo que decimos trabajar con una tabla de frecuencia.
+
+Para este problema decidimos trabajar con frecuencias relativas condicionales, dado que la pregunta ¿influye el sexo de la jefatura de hogar en el tipo de trabajo que tiene? esta condicionando el tipo de trabajo respecto al sexo de la persona.
+
+La forma de representarlo puede ser un gráfico de barras apiladas o uno de barras agrupadas ya que se necesita comparar 2 variables.
+
+Aqui tambien hicimos otra cambio ya que originalmente teniamos una variable cualitativa y cuantitavia , pero ahora son dos cualitativas por los que tuvimos que cambiar el tipo de grafico a uno de barra apiladas.
+
+Sección de graficos:
+
+```{r}
+ggplot(datos3, aes(x = sexo, fill = tipo_trab)) +
+  geom_bar(position = "fill", color = "white") +
+  labs(title = "¿Se reparte igual el tipo de trabajo entre hombres y mujeres?",
+       subtitle = "Jefaturas de Hogar en la RM (Casen 2024)",
+       x = "Sexo de la Jefatura de Hogar",
+       y = "Proporción (1.0 = 100%)",
+       fill = "Tipo de Trabajo") +
+  theme_minimal() +
+  theme(
+    # Ajuste de color de fondo a un tono específico
+    plot.background = element_rect(fill ="gray", color = NA),
+    panel.background = element_rect(fill = "gray", color = NA),
+    text = element_text(color = "black"),
+    axis.text = element_text(color = "black")
+  )
+```
+
+Análisis gráfico:
+
+
+Por lo que se puede observar en el gráfico es que la distribución del tipo de trabajo es no es identico para ambos sexos, por lo tanto se concluye que si hay una diferencia. 
+
+
+Respuesta a pregunta:
+
+
+¿Se reparte igual el tipo de trabajo entre jefaturas de hogar hombres y mujeres?
+
+Gracias al análisis grafico podemos decir que no se reparten igual el tipo de trabajo entre jefaturas de hogar en ambos sexos , pero no se puede concluir nada al respecto aun, dado que solo hemos utilizado estadística descriptiva para analizar esta pregunta en base a los datos entregados.
+
+

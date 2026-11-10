@@ -1,0 +1,226 @@
+---
+title: "EP02"
+author: "Grupo 9"
+date: "2026-10-02"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+library(dplyr)
+library(ggplot2)
+library(ggpubr)
+
+```
+
+
+```{r}
+#Bloque para filtrar datos
+datosNew <- read.csv2("EP02-Datos.csv")
+datosNew <- datosNew%>%
+  mutate(Mejora = Previo- Posterior)
+head(datosNew)
+```
+
+
+Preguntas
+-------------------------
+
+1°¿Es distinta la proporción de atletas que mejoraron su marca en al menos 0,34 segundos entre las zonas Centro-Norte y Sur?
+
+2° El programa cree que el tiempo medio de los atletas de la zona Sur antes del entrenamiento es menor que 12,40 segundos. ¿Soportan los datos esta afirmación?
+
+3° ¿Es posible afirmar que, tras los seis meses de entrenamiento, el tiempo medio de los atletas de la zona Centro-Sur es mayor que el de los de la zona Centro-Norte en menos de 0,65 segundos?
+
+4° ¿Sugieren los datos que, en promedio, los atletas de la zona Sur mejoran su marca en menos de 0,29 segundos tras el entrenamiento?
+
+Analisis de cada pregunta
+-------------------------
+
+
+Pregunta 1:
+------------
+
+Variables: Utilizamos una variable llamada "mejora" la cual es una categórica dicotómica derivada, definida como éxito o fracaso.
+
+Grupos: Los grupos sobre los que se trabajará son los atletas de la zona centro-Norte y sur, los cuales son 2 muestras independientes.
+
+Parámetros de inferencia: Para este caso corresponde a la diferencia entre dos proporciones independientes (p1-p2).
+
+Valor de referencia: 0, ya que evaluaremos si existe una diferencia.
+
+$H_0$ = La proporción de atletas que mejoraron su marca en al menos 0,34 segundos en la zona Centro-Norte es igual a la de la zona Sur.
+
+$H_a$ = La proporción de atletas que mejoraron su marca en al menos 0,34 segundos en la zona Centro-Norte es distinta a la de la zona Sur.
+
+$$H_0: p_{\text{CN}} - p_{\text{Sur}} = 0$$
+$$H_a: p_{\text{CN}} - p_{\text{Sur}} \neq 0$$
+
+
+La prueba que se utilizará es la prueba Z de dos proporciones independientes, porque estamos comparando dos proporciones de dos grupos independientes, en este caso sería la zona centro-norte y zona sur.
+
+Verificamos las condiciones:
+
+Condición de éxito-fracaso ($n \cdot p \ge 10$ y $n \cdot (1-p) \ge 10$):
+
+Zona Centro-Norte ($n_1 = 34$): $12$ éxitos ($\ge 10$) y $22$ fracasos ($\ge 10$).
+
+Zona Sur ($n_2 = 35$): $10$ éxitos ($\ge 10$) y $25$ fracasos ($\ge 10$).
+
+Se satisface la condición para la aproximación normal.
+
+```{r}
+datos_pregunta1 <- datosNew %>%
+  filter(Zona %in% c("Centro-Norte", "Sur")) %>%
+  mutate(Exito=ifelse(Mejora >= 0.34,1,0))
+
+#Creamos la tabla de contingencia
+
+contador_p1 <- table(datos_pregunta1$Zona, datos_pregunta1$Exito)
+exitos_p1 <- contador_p1[,"1"]
+total_p1 <- margin.table(contador_p1, margin = 1)
+
+#prop.test
+res_p1 <- prop.test(x = exitos_p1[c("Centro-Norte", "Sur")], 
+                    n = total_p1[c("Centro-Norte", "Sur")], 
+                    alternative = "two.sided", 
+                    correct = TRUE)
+print(res_p1)
+```
+
+No existe evidencia estadística suficiente para afirmar que la proporción de atletas que mejoraron su marca en al menos 0,34 segundos difiera entre la zona Centro-Norte ($35,29\%$) y la zona Sur ($28,57\%$). 
+
+El intervalo de confianza del $95\%$ para la diferencia de proporciones es $[-0,1927; 0,3271]$.
+
+Pregunta 2:
+-------------
+
+Variables: Para esta pregunta trabajaremos con las variables "previo" y "zona".
+
+Grupos: El grupo solamente serían los atletas de la zona sur.
+
+Parámetros de inferencia: Para este caso corresponde a la media poblacional.
+
+Valor de referencia: El valor de referencia para esta pregunta es el tiempo de 12,40 segundos.
+
+$H_0$ = El tiempo medio antes del entrenamiento de los atletas de la zona Sur es mayor o igual a 12,40 segundos.
+
+$H_a$ = El tiempo medio antes del entrenamiento de los atletas de la zona Sur es menor que 12,40 segundos.
+
+La prueba que se utilizará será la prueba t de student de una muestra, porque se trabaja en este caso con la media de una variable cuantitativa continua y no conocemos la desviación estándar.
+
+¿Cómo sabemos que es la correcta?
+Verificamos las condiciones: Independencia-> Los 35 atletas fueron escogidos al azar y vienen de una población más grande.
+
+Cumple con el teorema del límite central, de todas formas se puede aplicar una prueba de normalidad para verificar.
+    
+```{r}
+  # Filtrar atletas de la zona Sur
+datos_sur <- datosNew %>% filter(Zona == "Sur")
+
+# Verificación de normalidad
+shapiro.test(datos_sur$Previo)
+ggqqplot(datos_sur$Previo, title = "Q-Q Plot: Tiempo Previo (Zona Sur)")
+
+# Prueba t para una muestra
+respuesta_p2 <- t.test(datos_sur$Previo, 
+                 mu = 12.40, 
+                 alternative = "less", 
+                 conf.level = 0.95)
+print(respuesta_p2)
+
+```
+La prueba t nos da un estadístico $t = -3,6796$, con $34$ grados de libertad y un $p\text{-valor} = 0,000401$. Al ser el $p\text{-valor} < 0,05$, se rechaza la hipótesis nula ($H_0$) en favor de la hipótesis alternativa ($H_a$).
+
+En base al análisis inferencial que se realizó, se puede concluir que los datos sí soportan la afirmación de que el tiempo medio de los atletas de la zona sur antes del entrenamiento es menor a 12.40 segundos.
+
+
+Pregunta 3
+-----------
+
+Variables: Para esta pregunta trabajaremos con las variables "posterior" y la variable "zona".
+
+Grupos: El grupo solamente serían los atletas de la zona centro-sur y zona centro-norte de muestras independientes.
+
+Parámetros de inferencia: Para este caso corresponde a la diferencia de las medias poblacionales.
+
+Valor de referencia: El valor de referencia para esta pregunta es el tiempo de 0,65.
+
+$H_0$ = La diferencia de las medias es igual o mayor a 0,65.
+
+$H_a$ = La diferencia de las media es menor a 0,65.
+
+La prueba que se utilizara sera la prueba t de student , porque se esta trabajando con la media de dos poblaciones independientes.
+
+```{r}
+
+#Obtenemos los datos de los atletas de laz zonas que se estan analizando
+
+centroSur<- datosNew%>%
+  filter(Zona == "Centro-Sur") %>%
+  pull(Posterior)
+
+centroNorte<- datosNew %>%
+  filter(Zona == "Centro-Norte") %>%
+  pull(Posterior)
+
+#Se aplica el test t de student
+resultado <- t.test(x = centroSur, 
+                    y = centroNorte, 
+                    alternative = "less",  
+                    mu = 0.65,             
+                    var.equal = FALSE)     
+
+print(resultado)
+
+```
+
+En base a los resultados que se obtuvieron de la prueba de t de student , se puede concluir que si es posible afirmar que el tiempo medio de los atletas de la zona centro sur superan a los de la zona centro norte en menos de 0,65.
+
+
+Pregunta 4:
+-------------
+
+Variables: Las variables a utilizar serían "previo", "posterior" y "zona", donde la diferencia = previo - posterior.
+
+Grupos: Solamente trabajaremos con la zona sur
+
+Parámetros: En este caso se trabajara con la media poblacional de las diferencias pareadas
+
+Valor de referencia : Para este caso será el tiempo que es 0,29 segundos (Prueba unilateral izquierda <0,29)
+
+$H_0$: En promedio, los atletas de la zona Sur mejoran su marca en al menos 0,29 segundos tras el entrenamiento.
+
+$H_a$: En promedio, los atletas de la zona Sur mejoran su marca en menos de 0,29 segundos tras el entrenamiento.
+
+La prueba que se utilizara será prueba t de Student para muestras pareadas, ya que evaluamos el cambio en las medias de dos mediciones tomadas al mismo grupo de individuos en dos momentos del tiempo diferentes.
+
+Para usar esta prueba debemos verificar si se cumplen las condiciones.
+    -Independencia de los pares: Datos tomados al azar.
+    -Normalidad de las diferencias: Aplicaremos prueba de Shapiro para verificarlo.
+    
+```{r}
+datos_sur2 <- datosNew %>% filter(Zona == "Sur")
+
+#Verificar de normalidad
+shapiro.test(datos_sur2$Mejora)
+ggqqplot(datos_sur2$Mejora, title = "Q-Q plot: Diferencia de tiempos en zona sur")
+
+```
+
+Ahora que verificamos la normalidad aplicamos la prueba t pareada:
+
+```{r}
+# Subconjunto zona Sur
+datos_sur2 <- datosNew %>% filter(Zona == "Sur")
+# Prueba t pareada
+res_p4 <- t.test(datos_sur2$Previo, datos_sur2$Posterior, 
+                 paired = TRUE, 
+                 mu = 0.29, 
+                 alternative = "less", 
+                 conf.level = 0.95)
+print(res_p4)
+```
+
+No hay evidencia estadística para afirmar que la mejora promedio de los atletas de la zona Sur sea inferior a 0,29 segundos tras el entrenamiento. 
+
+La mejora media en la muestra fue de 0,2897 segundos y el límite superior del intervalo de confianza alcanza los 0,3241 segundos, lo que respalda que la mejora poblacional es consistente con 0,29 segundos o más.

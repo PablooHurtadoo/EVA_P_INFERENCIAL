@@ -1,0 +1,352 @@
+---
+title: "EP04-respuesta-equipo-08"
+author: "Equipo 08"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+```{r, echo = FALSE, message=FALSE, warning=FALSE}
+if(!require(dplyr)) install.packages("dplyr")
+if(!require(tidyr)) install.packages("tidyr")
+if(!require(ggplot2)) install.packages("ggplot2")
+if(!require(ggpubr)) install.packages("ggpubr")
+if(!require(DT)) install.packages("DT")
+if(!require(kableExtra)) install.packages("kableExtra")
+if(!require(pwr)) install.packages("pwr")
+if(!require(tidyverse)) install.packages("tidyverse")
+if(!require(rcompanion)) install.packages("rcompanion")
+if(!require(RVAideMemoire)) install.packages("RVAideMemoire")
+if(!require(ez)) install.packages("ez")
+if(!require(nlme)) install.packages("nlme")
+if(!require(emmeans)) install.packages("emmeans")
+if(!require(pROC)) install.packages("pROC")
+if(!require(caret)) install.packages("caret")
+if(!require(leaps)) install.packages("leaps")
+if(!require(car)) install.packages("car")
+if(!require(plotly)) install.packages("plotly")
+if(!require(BSDA)) install.packages("BSDA")
+if(!require(TeachingDemos)) install.packages("TeachingDemos")
+if(!require(DescTools)) install.packages("DescTools")
+```
+
+Indicación
+-------------
+
+Se hizo uso de la IA para la revisión de la ortografía y para poder ordenar de mejor manera el texto
+
+
+Lectura de datos
+------------------
+
+```{r}
+# Leer datos
+datos <- read.csv2("EP04 Datos.csv")
+
+```
+
+Pregunta 1
+-----------
+
+#### Enunciado:
+
+Una agencia de marketing desea determinar si hay una diferencia significativa en la efectividad de tres estrategias publicitarias utilizadas para promocionar un nuevo producto. Para ello, se ha recopilado información de personas que fueron expuestas a las tres estrategias publicitarias, registrando si mostraron una aceptación (A) o rechazo (R) a cada una de ellas.
+¿Qué puede concluir la agencia de marketing sobre la efectividad de las estrategias publicitarias para promover el nuevo producto?
+Indicación: obtengan la muestra de 50 personas del archivo "EP04 Datos.csv", que se adjunta a esta tarea, usando la semilla 142. 
+
+#### Condiciones: 
+
+Variables dicotómicas: Si
+
+Variables independientes: Si
+
+Bloques independientes entre sí: si
+
+Tamaño de muestra menor al 10 % de la población: Si
+
+#### Prueba elegida: 
+
+Prueba Q de Cochran
+
+#### Justificación: 
+
+Son 3 bloques, por lo que no se puede aplicar la prueba de McNemar. Se miden en 3 ocasiones distintas para el mismo grupo; es un análisis de frecuencias pareadas. 
+
+#### Hipótesis:
+
+H0: Las proporciones de aceptación serán las mismas en las 3 mediciones. 
+
+Ha: Las proporciones de aceptación serán distintas en las 3 mediciones. 
+
+```{r}
+# Seleccionar muestra de 50 personas
+set.seed(142)
+muestra <- datos[sample(nrow(datos), 50, replace = FALSE), ]
+
+# Transformar datos a formato largo (para Q de Cochran)
+datos_largos <- muestra %>%
+  pivot_longer(
+    cols = c(estrategia_1, estrategia_2, estrategia_3),
+    names_to = "estrategia",
+    values_to = "respuesta"
+  ) %>%
+  mutate(
+    respuesta = ifelse(respuesta == "A", 1, 0),
+    estrategia = as.factor(estrategia),
+    id = as.factor(id)
+  )
+
+# Proporciones de aceptación por estrategia
+datos_largos %>%
+  group_by(estrategia) %>%
+  summarise(
+    aceptaciones = sum(respuesta),
+    proporcion = mean(respuesta),
+    .groups = "drop"
+  )
+
+# Prueba Q de Cochran
+prueba <- cochran.qtest(
+  respuesta ~ estrategia | id,
+  data = datos_largos
+)
+
+prueba
+
+# Comprobacion de hipotesis
+if (prueba$p.value < 0.05) {
+  cat("Se rechaza H0: existen diferencias significativas",
+      "en las proporciones de aceptación.\n")
+} else {
+  cat("No se rechaza H0: no existe evidencia suficiente",
+      "de diferencias en las proporciones de aceptación.\n")
+}
+```
+
+Como se rechaza la hipótesis nula (H0), podemos concluir que existen diferencias en la efectividad de las tres estrategias publicitarias. Esto significa que no todas generan la misma proporción de aceptación del producto, es decir, algunas estrategias funcionan mejor que otras.
+
+
+Pregunta 2
+-----------
+
+#### Enunciado:
+
+Un estudio reciente reveló que muchos espectadores experimentan niveles elevados de estrés antes de ver películas de suspenso. Para abordar este problema, un estudio piloto implementó un nuevo programa de preestreno diseñado para reducir el estrés y mejorar la experiencia de visualización. Para evaluar la efectividad de este programa, se reclutó a un grupo de 25 espectadores a quienes se les midió el nivel de estrés (alto o bajo) antes y después de participar en el programa de preestreno. Los resultados se presentan a continuación:
+5 espectadores no mostraron estrés ni antes ni después.
+7 espectadores que inicialmente estaban estresados dejaron de estarlo.
+9 espectadores mantuvieron un elevado nivel de estrés.
+4 espectadores desarrollaron síntomas de estrés tras participar en el programa.
+¿Qué se puede concluir acerca de la efectividad del nuevo programa de preestreno para reducir el estrés en los espectadores de películas?
+
+#### Prueba elegida: 
+
+Se podría usar prueba de McNemar, pero según lo que se indica en la lectura, para poder utilizar esta prueba, se debe cumplir que b+c >= 25, por lo que se debe usar la Prueba binomial exacta.
+
+#### Justificación: 
+
+Se tiene una misma característica con respuesta dicotómica que se mide en dos ocasiones para el mismo grupo de casos.
+
+#### Condiciones:
+
+Variables dicotómicas: Si
+
+Variables independientes: Si
+
+b+c < 25: si
+
+#### Hipótesis:
+
+H0: En la población, los cambios en un sentido son tan frecuentes como en el otro. 
+
+Ha: En la población, los cambios en un sentido son más frecuentes que en el otro.
+
+
+```{r}
+# Matriz 2x2
+tabla <- matrix(c(5, 4,
+                  7, 9),
+                nrow = 2, byrow = TRUE,
+                dimnames = list(Antes   = c("Sin estres", "Con estres"),
+                                Despues = c("Sin estres", "Con estres")))
+tabla
+
+# Prueba de McNemar
+mcnemar.test(tabla)
+```
+
+Como no se rechaza H0, no existe evidencia de que luego de aplicar este nuevo programa haya un cambio en los niveles de estrés de las personas.
+
+
+Pregunta 3
+-----------
+
+#### Enunciado: 
+
+Una organización de conservación de la fauna silvestre estudia manadas de tres tipos de animales herbívoros en reservas naturales africanas. Se seleccionaron aleatoriamente 30 animales distintos de cada una de las reservas Etosha y Mahago, y se registró su especie. Se registraron 4 elefantes, 21 antílopes y 5 cebras en la primera, y 13 elefantes, 10 antílopes y 7 cebras en la segunda. ¿Existe evidencia de que la proporción de especies es la misma en ambas reservas?
+
+#### Prueba elegida: 
+
+Chi-cuadrado de homogeneidad, porque queremos saber si dos poblaciones (las reservas) tienen las mismas proporciones en los niveles de una variable categórica (la especie).
+
+#### Condiciones: 
+
+Variables categóricas: si
+
+Datos independientes: si
+
+Al menos 5 observaciones esperadas en cada grupo: Si
+
+#### Hipótesis:
+
+H0: La proporción de especies es la misma en las reservas Etosha y Mahago.
+
+Ha: La proporción de especies es distinta en las dos reservas para al menos una especie.
+
+Las condiciones ya se verificaron en el Avance 1 (datos independientes y al menos 5 observaciones esperadas en cada grupo), pero las volvemos a revisar junto con la prueba.
+
+
+```{r}
+# Crear la tabla de contingencia
+reserva1 <- c(4,21, 5)
+reserva2 <- c(13,10,7)
+
+tabla <- as.table(rbind(reserva1, reserva2))
+prueba <- chisq.test(tabla)
+
+prueba
+```
+
+
+Fallamos en rechazar H0, no podemos afirmar que H0, ya que no tenemos suficiente evidencia. Por lo que no aplicamos prueba post hoc, no corresponde.
+
+
+```{r}
+programadores <- c(42, 56, 51, 27, 24)
+programadoras <- c(25, 24, 27, 15, 9)
+tabla <- as.table(rbind(programadores, programadoras))
+prueba <- chisq.test(tabla)
+
+prueba
+```
+
+```{r}
+# Crear la tabla de frecuencias observadas
+tabla <- as.table(rbind(
+  Etosha = c(Elefantes = 4,  Antilopes = 21, Cebras = 5),
+  Mahago = c(Elefantes = 13, Antilopes = 10, Cebras = 7)
+))
+
+alfa <- 0.05
+minima_frec_esperada <- 5
+
+# Prueba omnibus: chi-cuadrado de homogeneidad
+prueba_p3 <- chisq.test(tabla)
+
+# Revisar frecuencias esperadas
+cat("Frecuencias esperadas:\n")
+print(round(prueba_p3$expected, 1))
+cat("Frecuencias esperadas bajo", minima_frec_esperada, ":",
+    sum(prueba_p3$expected < minima_frec_esperada), "\n\n")
+
+# Mostrar el resultado de la prueba
+print(prueba_p3)
+
+# Proporciones de cada especie en cada reserva (para interpretar)
+cat("\nProporción de cada especie dentro de cada reserva:\n")
+print(round(prop.table(tabla, 1), 3))
+```
+
+
+Como el valor p (0,011) es menor que alfa = 0,05, se rechaza H0 en favor de Ha. Por lo tanto, con 95% de confianza, hay evidencia de que la proporción de especies no es la misma en ambas reservas.
+
+Como la prueba chi-cuadrado es una prueba ómnibus, solo nos dice que hay al menos una diferencia, pero no cuál. Por eso se hace un procedimiento post hoc, que consiste en comparar todos los pares de especies. 
+
+
+```{r}
+# Procedimiento post hoc (solo si la prueba omnibus rechaza H0)
+if (prueba_p3$p.value < alfa) {
+
+  # Obtener los pares de especies
+  pares <- t(combn(colnames(tabla), 2))
+  N <- nrow(pares)
+
+  # Pruebas chi-cuadrado por par (las advertencias se manejan abajo con Fisher)
+  pruebas_ph <- sapply(1:N, function(i)
+    suppressWarnings(chisq.test(tabla[, pares[i, ]])), simplify = FALSE)
+
+  # Identificar los pares que no cumplen la condicion de esperados
+  i_no <- which(sapply(1:N, function(i)
+    min(pruebas_ph[[i]][["expected"]]) < minima_frec_esperada))
+
+  # Cambiar a Fisher en esos pares
+  if (length(i_no) > 0)
+    pruebas_ph[i_no] <- sapply(i_no, function(i)
+      fisher.test(tabla[, pares[i, ]]), simplify = FALSE)
+
+  # Resumen de resultados
+  nombre_ph <- rep("Chi cuadrado", N)
+  nombre_ph[i_no] <- "Ex. de Fisher"
+  estadistico <- sapply(1:N, function(i) pruebas_ph[[i]][["statistic"]])
+  estadistico[i_no] <- sapply(i_no, function(i) pruebas_ph[[i]][["estimate"]])
+  estadistico <- round(unlist(estadistico), 2)
+  p_val    <- sapply(1:N, function(i) pruebas_ph[[i]][["p.value"]])
+  p_adj_h  <- p.adjust(p_val, method = "holm")
+  p_adj_by <- p.adjust(p_val, method = "BY")
+  sig_h  <- ifelse(p_adj_h  < alfa, "*", " ")
+  sig_by <- ifelse(p_adj_by < alfa, "*", " ")
+
+  resultados <- data.frame(pares[, 1], pares[, 2], nombre_ph, estadistico)
+  resultados <- cbind(resultados, p_val, p_adj_h, sig_h, p_adj_by, sig_by)
+  colnames(resultados) <- c("Especie 1", "Especie 2", "Prueba", "Estadístico",
+                            "Valor p", "P.adj_Holm", "", "P.adj_BY", "")
+
+  cat("Procedimiento post hoc:\n")
+  cat("======================\n\n")
+  print(resultados, digits = 2)
+}
+```
+
+Al comparar los pares de especies con ajuste de Holm y de BY, solo se encuentra una diferencia significativa en el par elefantes-antílopes (p ajustado de Holm = 0,026 y de BY = 0,047). En los pares elefantes-cebras y antílopes-cebras no hay diferencias significativas.
+
+#### Conclusión: 
+
+Existe evidencia de que la proporción de especies no es la misma en las reservas Etosha y Mahago. La diferencia se da entre elefantes y antílopes: en Etosha predominan los antílopes (70%) y hay pocos elefantes (13%), mientras que en Mahago los elefantes son bastante más frecuentes (43%) y los antílopes menos (33%). Las cebras tienen proporciones parecidas en ambas reservas (17% y 23%).
+
+
+Pregunta 4 (Pregunta incógnita seleccionada)
+-------------------------------------------
+
+#### Enunciado:
+
+Un grupo de amigos y amigas se reúne para jugar juegos de mesa y tienen dos opciones: jugar al Catan o jugar a los Gatos Explosivos. Después de conversarlo entre todos, cada persona manifestó a viva voz su juego preferido, y se observó que 4 de los 8 chicos eligen jugar al Catan, y 7 de las 20 chicas prefieren jugar a los Gatos Explosivos.
+¿Existe relación entre el sexo de la persona y elegir jugar al Catan o jugar a los Gatos Explosivos?
+
+#### Condiciones: 
+
+Variables categóricas: si
+
+Datos independientes: si
+
+Al menos 5 observaciones esperadas en cada grupo: Si
+
+#### Prueba elegida: 
+
+Chi-cuadrado de independencia.
+
+#### Justificación: 
+
+Esta prueba permite determinar si dos variables categóricas de una misma población son estadísticamente independientes o, por el contrario, están relacionadas. 
+
+#### Hipótesis:
+
+H0: En la población de amigos, el género y el tipo de juego son independientes.
+
+Ha: En la población de amigos, el género y el tipo de juego están relacionados.
+
+#### Conclusión:
+
+En la pregunta número 4 determinamos que el enunciado incumple una condición de la prueba que se iba a aplicar. Originalmente se iba a utilizar la prueba chi-cuadrado de independencia, dado que esta nos permite determinar si dos variables categóricas de una misma población se relacionan entre sí o no. Sin embargo, una de las condiciones indica que los datos deben ser estadísticamente independientes, pero esta población no es independiente, ya que las personas se relacionan entre sí, lo que puede afectar en la decisión final para los análisis respectivos. Además, no es una muestra aleatoria porque no representa a la población.
+
+La consecuencia que existe para este caso es que queremos demostrar si existe una relación entre el sexo y el juego que se elige y, al no ser una muestra representativa de la población, el resultado de esta prueba pierde validez.
+
+El cambio que se le haría al enunciado sería elegir una muestra representativa independiente entre cada individuo, elegidos de forma aleatoria. Si se hace este cambio, se evita este problema mencionado dado que se asegura que cada individuo no tenga relación con otra persona y que esta influya en su decisión; a la vez, también se asegura de cumplir las
+

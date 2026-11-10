@@ -1,0 +1,294 @@
+---
+title: "EP05-respuesta-equipo-08"
+author: "Equipo 8"
+date: "2026-10-24"
+output: html_document
+---
+
+# Preparación
+
+```{r setup, include=FALSE}
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(ggpubr)
+library(car)
+library(rstatix)
+library(emmeans)
+```
+
+```{r}
+# Leer datos
+datos <- read.csv2("EP05 Datos.csv")
+```
+
+# Pregunta 1
+
+En la estación Las Condes, ¿la concentración diaria promedio de MP2,5 fue la misma en los inviernos de 2018, 2019, 2020, 2021 y 2022?
+
+```{r}
+# Filtrar la estación Las Condes y los inviernos que se van a comparar
+datos_p1 <- datos %>%
+  filter(estacion == "Las Condes",
+         invierno %in% c(2018, 2019, 2020, 2021, 2022)) %>%
+  mutate(invierno = factor(invierno))
+
+# Calcular el tamaño de muestra, la media y la desviación estándar de cada invierno
+resumen_p1 <- datos_p1 %>%
+  group_by(invierno) %>%
+  summarise(
+    n = sum(!is.na(mp25)),
+    media = mean(mp25, na.rm = TRUE),
+    desviacion = sd(mp25, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+resumen_p1
+```
+
+Los tamaños de muestra y las medias deberían coincidir con los valores indicados en el enunciado: 2018, n = 22 y media = 25,91; 2019, n = 21 y media = 24,05; 2020, n = 23 y media = 18,35; 2021, n = 22 y media = 27,77; 2022, n = 23 y media = 28,91.
+
+## Tipo de diseño e hipótesis
+
+Como equipo hicimos una analisis de forma más detenida llegando a la conclusión de que la prueba a utilizar será Anova para muestras independientes (cambiando la prueba anteriormente planteada)
+Aunque los datos provienen de la misma estación, las observaciones corresponden a días de inviernos diferentes; no son mediciones repetidas de los mismos días o unidades experimentales. 
+
+- H0: las medias de concentración de MP2,5 son iguales en los cinco inviernos.
+- Ha: al menos una de las medias de concentración es diferente.
+
+Se considera un nivel de significancia de 0,05.
+
+## Revisión gráfica de normalidad
+
+Nos apoyamos de los graficos Q-Q para analizar la normalidad de cada año a evaluar
+
+```{r}
+# Gráfico Q-Q de cada invierno
+ggqqplot(datos_p1, x = "mp25") +
+  facet_wrap(~ invierno) +
+  labs(
+    title = "Gráficos Q-Q de MP2,5 por invierno",
+    x = "Cuantiles teóricos",
+    y = "Cuantiles observados"
+  )
+```
+
+Podemos observar que todos los años siguen una distribución normal 
+solo un invierno presenta 2 observaciones que parecieran estar fuera de la banda (indicar el año según el gráfico) 
+
+## Revisión de homogeneidad de varianzas
+
+Se utiliza la prueba de Levene .
+
+```{r}
+leveneTest(mp25 ~ invierno, data = datos_p1)
+```
+
+como el p-value es mayor (0.7653) a  0,05, no se rechaza la igualdad de varianzas.
+podemos asumir homogenidad
+
+## Prueba ómnibus: ANOVA independiente
+
+```{r}
+# Ajustar el ANOVA de un factor para muestras independientes
+modelo_p1 <- aov(mp25 ~ invierno, data = datos_p1)
+
+# Revisar los resultados de la prueba ómnibus
+summary(modelo_p1)
+```
+
+Se rechaza H0.
+
+## Post hoc elegido: Tukey HSD
+
+En particular, interesa comparar cada uno de los otros inviernos con el de 2020, el de las cuarentenas por la pandemia
+como se  solicita revisar todas las comparaciones usaremos tukey.
+
+```{r}
+# Comparar todas las parejas de inviernos mediante Tukey HSD
+posthoc_tukey_p1 <- TukeyHSD(modelo_p1, "invierno", conf.level = 0.95)
+posthoc_tukey_p1
+```
+
+Con tukey la única pareja significativa es 2022-2020 (p adj = 0,024): 2022 tiene una media mayor que 2020 (28,91 vs 18,35).
+2021-2020 queda cerca pero no es significativa (p adj = 0,063), y 2018-2020 (p adj = 0,205) y 2019-2020 (p adj = 0,497) tampoco.
+El resto de las parejas tiene p adj mayores a 0,64, por lo que no hay diferencias entre ellas.
+
+# Conclusión de la pregunta 1
+
+p-value anova  0.0275
+como el valor p de la prueba ómnibus es menor que 0,05, se rechaza H0 y se concluye que hay evidencia de que no todas las medias son iguales.
+
+Según tukey, la diferencia viene de la comparación entre 2022 y 2020 (el invierno de las cuarentenas, con la concentración más baja).
+
+# Pregunta 2
+
+Como equipo, volvimos a analizar la pregunta 2 y nos dimos cuenta de que debíamos corregir la prueba utilizada para considerar que las mediciones de las tres estaciones correspondían a las mismas fechas. Por ello, decidimos utilizar una ANOVA de medidas repetidas, considerando la fecha como identificador y la estación como factor intra-sujeto. Además, al rechazar el supuesto de esfericidad, aplicamos la corrección de Greenhouse-Geisser para obtener una interpretación adecuada de los resultados.
+
+En el invierno de 2023, ¿la concentración diaria promedio de MP2,5 fue la misma en las estaciones La Florida, Parque O'Higgins y Quilicura?
+
+```{r}
+# Filtrar el invierno de 2023 y las tres estaciones indicadas.
+# La fecha se convierte en factor (bloque) y los datos se ordenan por estación y fecha,
+# para que las pruebas pareadas comparen siempre la misma fecha.
+datos_p2 <- datos %>%
+  filter(
+    invierno == 2023,
+    estacion %in% c("La Florida", "Parque O'Higgins", "Quilicura")
+  ) %>%
+  mutate(
+    estacion = factor(
+      estacion,
+      levels = c("Parque O'Higgins", "La Florida", "Quilicura")
+    ),
+    fecha = factor(fecha)
+  ) %>%
+  arrange(estacion, fecha)
+
+# Calcular el tamaño de muestra, la media y la desviación estándar por estación
+resumen_p2 <- datos_p2 %>%
+  group_by(estacion) %>%
+  summarise(
+    n = sum(!is.na(mp25)),
+    media = mean(mp25, na.rm = TRUE),
+    desviacion = sd(mp25, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+resumen_p2
+```
+
+Los resultados deberían coincidir con los valores indicados en el enunciado: La Florida, n = 25 y media = 37,28; Parque O'Higgins, n = 25 y media = 38,04; Quilicura, n = 25 y media = 38,48.
+
+## Tipo de diseño e hipótesis
+
+Las tres estaciones registran MP2,5 en las mismas 25 fechas (se verifica a continuación), por lo que las observaciones están emparejadas por fecha: las mediciones de un mismo día pueden compartir condiciones meteorológicas. Se utilizará un ANOVA de medidas repetidas, con la fecha como identificador de la unidad repetida y la estación como factor intra-sujeto.
+
+- H0: las medias de concentración de MP2,5 son iguales en las tres estaciones.
+- Ha: al menos una de las medias de concentración es diferente.
+
+Se considera un nivel de significancia de 0,05.
+
+```{r}
+# Comprobar que cada fecha tenga una observación en cada estación
+datos_p2 %>%
+  count(fecha) %>%
+  count(n, name = "cantidad_fechas")
+```
+
+## Revisión de normalidad
+
+Como las comparaciones respetan el emparejamiento por fecha, se revisan las diferencias entre estaciones con gráficos Q-Q y la prueba de Shapiro-Wilk.
+
+```{r}
+# Pasar los datos a formato ancho para calcular las diferencias entre estaciones
+datos_p2_anchos <- datos_p2 %>%
+  select(fecha, estacion, mp25) %>%
+  pivot_wider(names_from = estacion, values_from = mp25)
+
+# Calcular las diferencias por fecha entre cada pareja de estaciones
+diferencias_p2 <- datos_p2_anchos %>%
+  mutate(
+    `La Florida - Parque O'Higgins` = `La Florida` - `Parque O'Higgins`,
+    `Quilicura - Parque O'Higgins` = Quilicura - `Parque O'Higgins`,
+    `Quilicura - La Florida` = Quilicura - `La Florida`
+  ) %>%
+  select(fecha, contains(" - ")) %>%
+  pivot_longer(
+    cols = -fecha,
+    names_to = "Par",
+    values_to = "Diferencia"
+  )
+
+# Gráficos Q-Q de las diferencias por pares
+ggqqplot(diferencias_p2, x = "Diferencia") +
+  facet_wrap(~ Par) +
+  labs(
+    title = "Gráficos Q-Q de las diferencias entre estaciones",
+    x = "Cuantiles teóricos",
+    y = "Cuantiles observados"
+  )
+
+# Prueba de Shapiro-Wilk para cada diferencia
+diferencias_p2 %>%
+  group_by(Par) %>%
+  shapiro_test(Diferencia)
+```
+
+En los Q-Q, las diferencias La Florida - Parque O'Higgins y Quilicura - Parque O'Higgins quedan dentro de la banda. En Quilicura - La Florida hay 4 puntos en la cola superior que se salen de la banda.
+
+Con Shapiro-Wilk los p-value son 0,206; 0,070 y 0,612, todos mayores a 0,05, por lo que no se rechaza la normalidad en ninguna diferencia. Quilicura - La Florida queda cerca del límite (p = 0,070), pero como la prueba no la rechaza y n = 25, se asume normalidad (el ANOVA de medidas repetidas tolera desviaciones leves). 
+
+
+## Prueba ómnibus: ANOVA de medidas repetidas
+
+Se utiliza `anova_test()` indicando la fecha como identificador de las mediciones repetidas (`wid`) y la estación como factor intra-sujeto (`within`).
+
+```{r}
+# ANOVA de medidas repetidas: cada fecha contiene mediciones de las tres estaciones
+resultado_p2 <- anova_test(
+  data = datos_p2,
+  dv = mp25,
+  wid = fecha,
+  within = estacion
+)
+
+# Prueba de esfericidad de Mauchly
+resultado_p2$`Mauchly's Test for Sphericity`
+
+# Correcciones por esfericidad (Greenhouse-Geisser y Huynh-Feldt)
+resultado_p2$`Sphericity Corrections`
+
+# Tabla del ANOVA con la corrección de Greenhouse-Geisser aplicada
+get_anova_table(resultado_p2)
+```
+
+La prueba de Mauchly rechaza la esfericidad (W = 0,608; p = 0,003), por lo que no se interpreta el ANOVA sin corregir. Se usa la corrección de Greenhouse-Geisser (ε = 0,719, menor que 0,75): F(1,44; 34,49) = 0,327; p = 0,652. Con Huynh-Feldt la conclusión es la misma (p = 0,661).
+
+Como el valor p corregido (0,652) es mayor a 0,05, no se rechaza H0: no hay evidencia suficiente para afirmar que la concentración diaria promedio de MP2,5 sea distinta entre La Florida, Parque O'Higgins y Quilicura en el invierno de 2023.
+
+## Post hoc: pruebas t pareadas con corrección de Holm
+
+Como no se cumple la esfericidad, el post hoc principal son las pruebas t pareadas con Holm, porque cada comparación usa solo la varianza de las diferencias de esa pareja y no depende de ese supuesto.
+
+```{r}
+# Comparaciones por pares manteniendo el emparejamiento por fecha
+# (los datos ya están ordenados por estación y fecha)
+holm_p2 <- datos_p2 %>%
+  pairwise_t_test(
+    mp25 ~ estacion,
+    paired = TRUE,
+    p.adjust.method = "holm"
+  )
+
+holm_p2
+```
+
+Con Holm ninguna pareja es significativa (todos los p ajustados son 1).
+
+## Post hoc complementario: Tukey sobre el modelo por bloques
+
+Se incluye también Tukey sobre el modelo por bloques para comparar los resultados. 
+```{r}
+# Modelo por bloques
+modelo_p2_bloques <- aov(mp25 ~ fecha + estacion, data = datos_p2)
+
+# Comparar todas las parejas de estaciones con ajuste de Tukey
+posthoc_tukey_p2 <- emmeans(
+  modelo_p2_bloques,
+  pairwise ~ estacion,
+  adjust = "tukey"
+)
+
+posthoc_tukey_p2
+#se uso IA solo para redactar y ordenar el codigo
+```
+
+## Comparación entre Tukey y Holm
+
+Ambos métodos coinciden: ninguna pareja es significativa. La Florida - Parque O'Higgins (Tukey p = 0,869), Quilicura - Parque O'Higgins (Tukey p = 0,954) y La Florida - Quilicura (Tukey p = 0,706).
+
+# Conclusión  pregunta 2
+
+Se usó ANOVA de medidas repetidas porque las tres estaciones tienen mediciones en las mismas 25 fechas. Como no se cumplió la esfericidad (Mauchly p = 0,003), se interpretó la corrección de Greenhouse-Geisser, que no es significativa (p = 0,652), por lo que no se rechaza H0 y no hay evidencia de que la concentración diaria promedio de MP2,5 difiera entre La Florida, Parque O'Higgins y Quilicura en el invierno de 2023. Holm y Tukey coinciden en que ninguna pareja de estaciones difiere.
+

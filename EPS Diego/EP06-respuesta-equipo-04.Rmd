@@ -1,0 +1,588 @@
+---
+title: "EP06-respuesta-equipo-04"
+author: "Equipo 4"
+date: "2026-10-29"
+output: html_document
+---
+
+
+```{r, echo = FALSE, message=FALSE, warning=FALSE}
+if(!require(dplyr)) install.packages("dplyr")
+if(!require(tidyr)) install.packages("tidyr")
+if(!require(ggplot2)) install.packages("ggplot2")
+if(!require(ggpubr)) install.packages("ggpubr")
+if(!require(DT)) install.packages("DT")
+if(!require(kableExtra)) install.packages("kableExtra")
+if(!require(pwr)) install.packages("pwr")
+if(!require(tidyverse)) install.packages("tidyverse")
+if(!require(rcompanion)) install.packages("rcompanion")
+if(!require(RVAideMemoire)) install.packages("RVAideMemoire")
+if(!require(ez)) install.packages("ez")
+if(!require(nlme)) install.packages("nlme")
+if(!require(emmeans)) install.packages("emmeans")
+if(!require(pROC)) install.packages("pROC")
+if(!require(caret)) install.packages("caret")
+if(!require(leaps)) install.packages("leaps")
+if(!require(car)) install.packages("car")
+if(!require(plotly)) install.packages("plotly")
+if(!require(BSDA)) install.packages("BSDA")
+if(!require(TeachingDemos)) install.packages("TeachingDemos")
+if(!require(DescTools)) install.packages("DescTools")
+```
+
+
+
+Preguntas
+----------
+
+1° Considerando las instancias con 90 o más nodos, ¿hay diferencias entre los tiempos de ejecución de las versiones A y B del algoritmo? Con la semilla 273, saquen 21 instancias para la versión A y 18 instancias para la versión B, todas distintas (muestras independientes). Si sacaron bien la muestra, deberían obtener: A, n = 21 y media 2.085.815; B, n = 18 y media 2.649.365 [ms].
+
+2° Considerando las instancias con 60 o más nodos, ¿hay diferencias entre los tiempos de ejecución de las versiones A, B y C del algoritmo? Con la semilla 255, saquen 12 instancias para la versión A, 14 instancias para la versión B y 13 instancias para la versión C, todas distintas (muestras independientes). Si sacaron bien la muestra, deberían obtener: A, n = 12 y media 1.141.554; B, n = 14 y media 2.058.249; C, n = 13 y media 1.166.059 [ms].
+
+3° Considerando las instancias con 70 o más nodos, ¿hay diferencias entre las mejores soluciones que encuentran las versiones A y C del algoritmo cuando resuelven las mismas instancias? Con la semilla 548, saquen 23 instancias y usen sus resultados con las dos versiones. Si sacaron bien la muestra, deberían obtener: n = 23; A, media 97,457; C, media 96,197 [% del óptimo].
+
+4° Considerando las instancias con 60 o más nodos, ¿hay diferencias entre las mejores soluciones que encuentran las versiones A, B y C del algoritmo cuando resuelven las mismas instancias? Con la semilla 801, saquen 19 instancias y usen sus resultados con las tres versiones. Si sacaron bien la muestra, deberían obtener: n = 19; A, media 97,84; B, media 96,198; C, media 96,677 [% del óptimo].
+
+5° Considerando las instancias con 70 o más nodos, ¿hay diferencias entre los tiempos de ejecución de las versiones A, B y C del algoritmo? Con la semilla 322, saquen 16 instancias para la versión A, 14 instancias para la versión B y 15 instancias para la versión C, todas distintas (muestras independientes). Si sacaron bien la muestra, deberían obtener: A, n = 16 y media 1.356.213; B, n = 14 y media 2.040.566; C, n = 15 y media 1.322.196 [ms].
+
+6° Considerando las instancias con 50 o más nodos, ¿hay diferencias entre los tiempos de ejecución de las versiones B y C del algoritmo? Con la semilla 440, saquen 16 instancias para la versión B y 14 instancias para la versión C, todas distintas (muestras independientes). Si sacaron bien la muestra, deberían obtener: B, n = 16 y media 1.640.478; C, n = 14 y media 1.090.539 [ms].
+  
+Parte 1:
+---------
+
+Análisis
+----------
+
+Pregunta 1:
+
+```{r}
+#Carga de datos
+datos3 <- read.csv("EP06 Datos.csv", header = TRUE, sep = ",")
+
+#Filtrar los datos
+datos_filtrados <- datos3 %>% filter(n.nodos >= 90)
+
+#Se setea la semilla
+set.seed(273)
+muestra <- datos_filtrados %>% sample_n(21 + 18)
+muestra_A <- muestra[1:21, ]
+muestra_B <- muestra[22:39, ]
+
+#BoxPlot
+muestras_combinadas <- bind_rows(
+  muestra_A %>% select(tiempo = tiempo.A) %>% mutate(version = "A"),
+  muestra_B %>% select(tiempo = tiempo.B) %>% mutate(version = "B")
+)
+
+#Grafico
+ggplot(muestras_combinadas, aes(x = version, y = tiempo, fill = version)) +
+  geom_boxplot() +
+  labs(title = "Exploración de Tiempos de Ejecución",
+       x = "Versión del Algoritmo", y = "Tiempo de Ejecución [ms]") +
+  theme_minimal()
+
+```
+
+Prueba paramétrica
+-------------------
+
+La prueba paramétrica que vamos a escoger para esta pregunta será la prueba de t de Student para muestras independientes. 
+
+Condiciones
+-----------
+
+1° Esta prueba se escogió dado que las muestras con las que estamos trabajando son independientes y se escogen de manera aleatoria.
+
+2° Se debe seguir una distribución normal.
+
+3° Se debe cumplir la homocedasticidad.
+ 
+
+
+Prueba basada en rangos
+------------------------
+
+Dado que para esta pregunta estamos trabajando con dos grupos independientes la prueba basada en rangos que vamos a escoger será la Prueba de la suma de rangos de Wilcoxon.
+
+Hipótesis
+----------
+
+H0: Las dos muestras cumplen que tienen la misma distribución.
+
+Ha: Una de las dos muestras tiende a dar valores mayores.
+
+
+Pregunta 2
+------------
+
+```{r}
+
+#Filtrar los datos
+datos_filtrados <- datos3 %>% filter(n.nodos >= 60)
+
+# Obtener muestras independientes con semilla 255
+set.seed(255)
+muestra <- datos_filtrados %>% sample_n(12 + 14 + 13)
+muestra_A <- muestra[1:12, ]
+muestra_B <- muestra[13:26, ]
+muestra_C <- muestra[27:39, ]
+
+
+#BoxPlot
+muestras_combinadas <- bind_rows(
+  muestra_A %>% select(tiempo = tiempo.A) %>% mutate(version = "A"),
+  muestra_B %>% select(tiempo = tiempo.B) %>% mutate(version = "B"),
+  muestra_C %>% select(tiempo = tiempo.C) %>% mutate(version = "C")
+)
+
+#Grafico
+ggplot(muestras_combinadas, aes(x = version, y = tiempo, fill = version)) +
+  geom_boxplot() +
+  labs(title = "Exploración de Tiempos de Ejecución",
+       x = "Versión del Algoritmo", y = "Tiempo de Ejecución [ms]") +
+  theme_minimal()
+
+
+
+
+```
+
+
+Prueba paramétrica
+-------------------
+
+La prueba paramétrica que vamos a escoger para esta pregunta será la prueba de ANOVA para muestras independientes. 
+
+Condiciones
+-----------
+
+1° Esta prueba se escogió dado que las muestras con las que estamos trabajando son independientes y se escogen de manera aleatoria.
+
+2° Se debe seguir una distribución normal.
+
+3° Se debe cumplir la homocedasticidad.
+ 
+
+Prueba basada en rangos
+------------------------
+
+Dado que para esta pregunta estamos trabajando con tres grupos independientes la prueba basada en rangos que vamos a escoger será la Prueba de Kruskal-Wallis.
+
+Hipótesis
+----------
+
+H0: Las k poblaciones tienen la misma distribución.
+
+Ha: Al menos una de las poblaciones tiende a dar valores mayores o menores que alguna otra.
+
+
+Pregunta 3
+------------
+
+```{r}
+datos_filtrados <- datos3 %>% filter(n.nodos >= 70)
+#Se setea la semilla
+set.seed(548)
+muestra <- datos_filtrados %>% sample_n(23)
+
+#Se dejan los datos como formato largo
+muestra_larga <- muestra %>% 
+  select(instancia, mejor.A, mejor.C) %>%
+  pivot_longer(cols = c(mejor.A, mejor.C), names_to = "version", values_to = "porcentaje_optimo")
+
+ggplot(muestra_larga, aes(x = version, y = porcentaje_optimo, fill = version)) +
+  geom_boxplot() +
+  labs(title = "Comparacion de Mejores Soluciones",
+       x = "Versión del Algoritmo", y = "Mejor Solucion") +
+  theme_minimal()
+
+
+
+```
+
+Prueba paramétrica
+-------------------
+
+La prueba paramétrica que vamos a escoger para esta pregunta será la prueba t de Student para muestras pareadas, ya que para este ejercicio son dos grupos pareados.
+
+
+Condiciones
+-----------
+
+```{r}
+#Se verifica la normalidad de las diferencia entre A y C
+dif3 <- muestra$mejor.A - muestra$mejor.C
+shapiro.test(dif3)
+
+```
+
+1° Los pares (instancias) son independientes entre sí y fueron elegidos de manera aleatoria.
+
+2° Para este ejercicio no se cumple la normalidad por lo que para este ejercicio no serviría aplicar la prueba paramétrica de t de Student (Se agrego esta parte nueva para poder analizar que prueba basada en rangos se puede utilizar para este caso)
+
+
+Prueba basada en rangos
+------------------------
+
+Se usará la prueba de rangos con signo de Wilcoxon, que es la opción a utilizar para la prueba t de Student no paramétrica para muestras pareadas.
+
+
+Hipótesis
+----------
+
+H0: No hay diferencia entre las mejores soluciones de A y C.
+
+Ha: Sí hay diferencia entre las mejores soluciones de A y C.
+
+
+Pregunta 4
+------------
+
+```{r}
+#Se setea la semilla indicada
+set.seed(801)
+#Se filtran los datos
+muestra4 <- datos3 %>% filter(n.nodos >= 60) %>% sample_n(19)
+
+#Se pasan los datos a formato largo
+p4 <- muestra4 %>%
+  select(instancia, mejor.A, mejor.B, mejor.C) %>%
+  pivot_longer(cols = c(mejor.A, mejor.B, mejor.C),
+               names_to = "version", values_to = "porcentaje_optimo") %>%
+  mutate(instancia = factor(instancia), version = factor(version))
+
+#Grafico Boxplot
+ggplot(p4, aes(x = version, y = porcentaje_optimo, fill = version)) +
+  geom_boxplot() +
+  labs(title = "Comparación de mejores soluciones (60 o más nodos)",
+       x = "Versión del algoritmo", y = "Mejor solución [% del óptimo]") +
+  theme_minimal()
+
+```
+
+Prueba paramétrica
+-------------------
+
+La prueba paramétrica que vamos a escoger para esta pregunta será la prueba de ANOVA para muestras correlacionadas, porque tenemos tres grupos con medidas repetidas dado que las 19 instancias se resuelven con las versiones A, B y C. 
+
+Condiciones
+-----------
+
+```{r}
+#Se verifica la normalidad
+shapiro.test(muestra4$mejor.A)
+shapiro.test(muestra4$mejor.B)
+shapiro.test(muestra4$mejor.C)
+
+```
+
+1° Los pares (instancias) son independientes entre sí y fueron elegidos de manera aleatoria.
+
+2° Se debe seguir una distribución normal.
+
+3° Se debe cumplir la esfericidad. 
+ 
+
+Prueba basada en rangos
+------------------------
+
+Se usará prueba de Friedman, dado que la prueba de Shapiro-Wilk arrojó que A y C no son normales, pero B sí.
+
+Hipótesis
+----------
+
+H0: Las mejores soluciones de las versiones A, B y C tienen la misma distribución.
+
+Ha: Al menos una de las versiones tiende a obtener mejores soluciones mayores o menores que alguna otra.
+
+
+Pregunta 5
+------------
+
+```{r}
+#Se setea la semillas
+set.seed(322)
+
+#Se filtran los datos 
+muestra5 <- datos3 %>% filter(n.nodos >= 70) %>% sample_n(16 + 14 + 15)
+
+#Se arma la tabla con datos
+p5 <- data.frame(
+  version = factor(rep(c("A", "B", "C"), times = c(16, 14, 15))),
+  tiempo  = c(muestra5$tiempo.A[1:16],
+              muestra5$tiempo.B[17:30],
+              muestra5$tiempo.C[31:45])
+)
+
+#BoxPlot
+ggboxplot(p5, x = "version", y = "tiempo", fill = "version",
+          title = "Tiempos de ejecución (70 o más nodos)",
+          xlab = "Versión", ylab = "Tiempo [ms]")
+
+```
+
+Prueba paramétrica
+-------------------
+
+La prueba paramétrica que vamos a escoger para esta pregunta será la prueba de ANOVA de una vía para muestras independientes, dado que son 3 grupos independientes.
+
+
+Condiciones
+-----------
+
+```{r}
+#Tiempos de cada versión
+A <- muestra5$tiempo.A[1:16]
+B <- muestra5$tiempo.B[17:30]
+C <- muestra5$tiempo.C[31:45]
+
+# Normalidad
+shapiro.test(A)
+shapiro.test(B)
+shapiro.test(C)
+
+
+```
+
+1° Esta prueba se escogió dado que las muestras con las que estamos trabajando son independientes y se escogen de manera aleatoria.
+
+2° Se debe seguir una distribución normal, pero para este caso A no es normal, pero B y C sí lo son.
+
+3° Se debe cumplir la Homocedasticidad.
+ 
+
+Prueba basada en rangos
+------------------------
+
+Dado que para esta pregunta estamos trabajando con tres grupos independientes y uno de los grupos no es normal, la prueba basada en rangos que vamos a escoger será la Prueba de Kruskal-Wallis.
+
+Hipótesis
+----------
+
+H0: Los tiempos de ejecución de las versiones A, B y C tienen la misma distribución.
+
+Ha: Al menos una de las versiones tiende a tener tiempos de ejecución mayores o menores que alguna otra.
+
+
+Pregunta 6
+------------
+
+```{r}
+#Se setea la semilla
+set.seed(440)
+#Se filtran los datos
+muestra6 <- datos3 %>% filter(n.nodos >= 50) %>% sample_n(16 + 14)
+#Se arma la tabla con los datos
+p6 <- data.frame(
+  version = factor(rep(c("B", "C"), times = c(16, 14))),
+  tiempo  = c(muestra6$tiempo.B[1:16], muestra6$tiempo.C[17:30])
+)
+#BoxPlot
+ggboxplot(p6, x = "version", y = "tiempo", fill = "version",
+          title = "Tiempos de ejecución (50 o más nodos)",
+          xlab = "Versión", ylab = "Tiempo [ms]")
+
+```
+
+Prueba paramétrica
+-------------------
+
+La prueba paramétrica que vamos a escoger para esta pregunta será la prueba de t de Student para dos muestras independientes, dado que son dos grupos independientes para este problema.
+
+Condiciones
+-----------
+
+```{r}
+#Tiempos de cada version
+B <- muestra6$tiempo.B[1:16]
+C <- muestra6$tiempo.C[17:30]
+
+# Normalidad
+shapiro.test(B)
+shapiro.test(C)
+
+```
+
+1° Esta prueba se escogió dado que las muestras con las que estamos trabajando son independientes y se escogen de manera aleatoria.
+
+2° Se debe seguir una distribución normal, pero para C no se sigue normalidad a diferencia de B.
+
+3° Se debe cumplir la homocedasticidad.
+ 
+
+
+Prueba basada en rangos
+------------------------
+
+Dado que para esta pregunta estamos trabajando con dos grupos independientes la prueba basada en rangos que vamos a escoger será la Prueba de la suma de rangos de Wilcoxon.
+
+Hipótesis
+----------
+
+H0: No hay diferencia en los tiempos de ejecución de B y C.
+
+Ha: Sí hay diferencia en los tiempos de ejecución de B y C.
+
+
+Parte 2:
+-----------
+
+-pregunta 3, con no paramétrico; pregunta 5, con no paramétrico; pregunta 6, con transformación
+
+
+
+Pregunta 3:
+
+3° Considerando las instancias con 70 o más nodos, ¿hay diferencias entre las mejores soluciones que encuentran las versiones A y C del algoritmo cuando resuelven las mismas instancias? Con la semilla 548, saquen 23 instancias y usen sus resultados con las dos versiones. Si sacaron bien la muestra, deberían obtener: n = 23; A, media 97,457; C, media 96,197 [% del óptimo].
+
+```{r}
+#Carga de datos
+datos3 <- read.csv("EP06 Datos.csv", header = TRUE, sep = ",")
+
+#Se toman los 70 datos
+datos70 <- datos3[datos3$n.nodos >= 70, ]
+
+#Se setea la semilla
+set.seed(548)
+
+#Se toma la muestra de 23 datos
+muestra <- datos70[sample(nrow(datos70), 23),]
+
+# Verificación
+nrow(muestra); 
+
+#Se calculan los promedios de los mejores del grupo A y el grupo B
+
+mean(muestra$mejor.A); 
+
+mean(muestra$mejor.C)
+
+# Normalidad de las diferencias 
+dif <- muestra$mejor.A - muestra$mejor.C
+shapiro.test(dif) # -> El shapiro test nos da p< 0.05 , por lo que se rechaza la hipotesis nula 
+
+# Prueba de rangos con signo de Wilcoxon
+wilcox.test(muestra$mejor.A, muestra$mejor.C,
+            paired = TRUE, alternative = "two.sided",
+            conf.int = TRUE, conf.level = 0.95)
+
+```
+
+Para esta prueba nos arroja un valor p de 0.0009758, por lo que para este caso se rechaza la hipótesis nula, por lo que sí existe una diferencia entre las mejores soluciones de A y de C para las instancias de 70 o más nodos.
+
+
+Pregunta 5:
+
+
+5° Considerando las instancias con 70 o más nodos, ¿hay diferencias entre los tiempos de ejecución de las versiones A, B y C del algoritmo? Con la semilla 322, saquen 16 instancias para la versión A, 14 instancias para la versión B y 15 instancias para la versión C, todas distintas (muestras independientes). Si sacaron bien la muestra, deberían obtener: A, n = 16 y media 1.356.213; B, n = 14 y media 2.040.566; C, n = 15 y media 1.322.196 [ms].
+
+```{r}
+
+#Carga de datos
+datos3 <- read.csv("EP06 Datos.csv", header = TRUE, sep = ",")
+
+#Se toman los 70 datos
+datos70 <- datos3[datos3$n.nodos >= 70, ]
+
+#Se setea la semilla
+set.seed(322)
+
+#Se obtienen los datos por grupo 
+idx <- sample(nrow(datos70), 45)
+A <- datos70$tiempo.A[idx[1:16]]
+B <- datos70$tiempo.B[idx[17:30]]
+C <- datos70$tiempo.C[idx[31:45]]
+
+# Verificación de las medias con el largo indicado
+length(A); mean(A)   
+length(B); mean(B)
+length(C); mean(C)  
+
+
+# Formato largo
+ArregloLargo <- data.frame(
+  tiempo  = c(A, B, C),
+  version = factor(rep(c("A", "B", "C"), times = c(16, 14, 15)))
+)
+
+#Se aplica shapiro para verificar normalidad
+shapiro.test(A)
+shapiro.test(B)
+shapiro.test(C)
+
+#Grafico qqplot
+ggqqplot(ArregloLargo, x = "tiempo", facet.by = "version") # Se verifica normalidad mediante la grafica
+
+# Prueba de Kruskal-Wallis
+alfa <- 0.05
+kw <- kruskal.test(tiempo ~ version, data = ArregloLargo)
+print(kw)
+
+# Post-hoc se usa en el caso que se rechaza H0
+if (kw$p.value < alfa) {
+  post_hoc <- pairwise.wilcox.test(ArregloLargo$tiempo, ArregloLargo$version,
+                                   p.adjust.method = "holm",
+                                   paired = FALSE)
+  print(post_hoc)
+}
+
+```
+
+En conclusión, con un alfa de 0.05, notemos que existe una diferencia en los tiempos de ejecución, no son iguales en las tres versiones para instancias de 70 nodos o más.
+
+
+
+Pregunta 6:
+
+6° Considerando las instancias con 50 o más nodos, ¿hay diferencias entre los tiempos de ejecución de las versiones B y C del algoritmo? Con la semilla 440, saquen 16 instancias para la versión B y 14 instancias para la versión C, todas distintas (muestras independientes). Si sacaron bien la muestra, deberían obtener: B, n = 16 y media 1.640.478; C, n = 14 y media 1.090.539 [ms].
+
+```{r}
+
+datos <- read.csv("EP06 Datos.csv")
+datos50 <- datos[datos$n.nodos >= 50, ]
+
+# Muestras independientes
+set.seed(440)
+idx <- sample(nrow(datos50), 30)
+B <- datos50$tiempo.B[idx[1:16]]
+C <- datos50$tiempo.C[idx[17:30]]
+
+# Verificación de las medias y los largos
+length(B); mean(B)   
+length(C); mean(C)   
+
+# Normalidad de los datos originales
+shapiro.test(B)
+shapiro.test(C)      
+
+# Transformación logarítmica
+log_B <- log(B)
+log_C <- log(C)
+
+# Normalidad después de transformar
+shapiro.test(log_B)
+shapiro.test(log_C)
+
+tiempos_log <- data.frame(
+  log_tiempo = c(log_B, log_C),
+  version    = factor(rep(c("B", "C"), times = c(16, 14)))
+)
+ggqqplot(tiempos_log, x = "log_tiempo", facet.by = "version") #Verificacion de normalidad por grafica
+
+# Igualdad de varianzas
+var.test(log_B, log_C)
+
+# Prueba t para muestras independientes sobre los datos transformados
+alfa <- 0.05
+prueba <- t.test(log_B, log_C, var.equal = TRUE,
+                 alternative = "two.sided", conf.level = 1 - alfa)
+print(prueba)
+
+# Se vuelve a la escala original aplicando la inversa
+exp(mean(log_B))
+exp(mean(log_C))
+exp(prueba$conf.int)   
+
+```
+
+En conclusión, con un alfa de 0.05, notemos que no existe evidencia suficiente para confirmar que los tiempos de ejecución de B y C sean distintos en instancias de 50 nodos o más.
