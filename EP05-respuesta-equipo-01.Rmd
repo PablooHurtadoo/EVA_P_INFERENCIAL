@@ -6,10 +6,17 @@ output: html_document
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
 library(tidyverse)
-library(ez)
 library(DescTools)
 library(rstatix)
 library(ggpubr)
+
+# Formatea un número con coma decimal para usarlo en el texto
+fmt <- function(x, decimales = 3) {
+  format(round(x, decimales), decimal.mark = ",", nsmall = decimales)
+}
+
+# Nivel de significación de todas las pruebas
+alfa <- 0.05
 ```
 
 **Link IA:**
@@ -21,11 +28,15 @@ El material particulado fino, MP2,5, son partículas de hasta 2,5 micrómetros q
 
 ## La discusión con una IA (avance 1)
 
-Elegimos una prueba ANOVA de 1 vía para muestras independientes ya que queremos comparar la media de variables independientes. Creemos que una forma de verificar las condiciones es asumir la independencia de las variables. Se realizará una verificación de normalidad mediante una prueba de Shapiro y una verificación de homogeneidad mediante la prueba de Levene.
+Elegimos el ANOVA para muestras independientes, porque cada invierno aporta días distintos, elegidos al azar dentro de ese invierno, y como post hoc la prueba de Scheffé, porque lo que interesa no es un par de inviernos, sino un contraste: 2020 contra el promedio de 2018, 2019 y 2021, que se define antes de ver los resultados.
 
-Según los argumentos que la IA nos entrega, nuestros métodos no son completamente sólidos, ya que la prueba t es una prueba robusta frente a violaciones leves de normalidad cuando el tamaño de las muestras es relativamente grande, por lo que no sería estrictamente necesario realizar la prueba de Shapiro. La IA nos sugiere una prueba ANOVA de Welch: es una alternativa robusta al ANOVA tradicional que no asume varianzas iguales entre los grupos.
+**Respuesta a los argumentos de la IA.**
 
-Sin embargo, nosotros continuaremos con la propuesta original, ya que el ANOVA estándar tiene mayor potencia matemáStica si se cumplen los supuestos, y validaremos la homocedasticidad empíricamente en lugar de asumir varianzas distintas desde el inicio.
+* *ANOVA de Welch.* La IA propuso usarlo en lugar del ANOVA tradicional, porque no supone varianzas iguales. Para lo que nos interesa, no hace falta partir de él: los cuatro inviernos tienen tamaños de muestra parecidos (entre 21 y 23 días), y con grupos de tamaño parecido el ANOVA tradicional es robusto a diferencias moderadas de varianza. Por eso revisamos la homocedasticidad con el gráfico de cajas, la razón entre varianzas y la prueba de Levene, y aplicamos el ANOVA de Welch como contraste de robustez: si ambos llevan a la misma decisión, la conclusión no depende de esa condición.
+* *Tukey en lugar de Scheffé.* Era el argumento central de la IA sobre el post hoc. Tukey compara todos los pares de inviernos, y es más potente que Scheffé para pares. Pero lo que nos interesa saber no es un par: es si 2020 se diferencia del promedio de los otros tres inviernos, que es un contraste lineal y no un par, y Tukey no lo prueba. Scheffé controla el error de todos los contrastes posibles, por lo que es más conservador, pero es el que corresponde cuando el contraste es el de la pregunta y no un par. Por eso mantenemos Scheffé. Las comparaciones de todos los pares (con la corrección de Holm) las hacemos aparte, como pide el enunciado, y las comparamos con lo que muestra el contraste.
+* *Normalidad con muestras grandes.* La IA sugirió que no era necesario revisarla porque los grupos son grandes. Con unos 22 días por invierno la muestra es moderada, no grande, por lo que revisamos la normalidad con gráficos Q-Q de cada invierno, y usamos la prueba de Shapiro-Wilk solo como complemento.
+
+Por lo tanto, mantenemos nuestra elección: ANOVA para muestras independientes y Scheffé para el contraste de 2020 contra el promedio de los demás inviernos, porque esos son el diseño del estudio y lo que interesa saber.
 
 ---
 
@@ -33,106 +44,142 @@ Sin embargo, nosotros continuaremos con la propuesta original, ya que el ANOVA e
 
 En la estación Las Condes, ¿la concentración diaria promedio de MP2,5 fue la misma en los inviernos de 2018, 2019, 2020 y 2021? En particular, interesa saber si el invierno de 2020, el de las cuarentenas por la pandemia, se diferenció del promedio de los demás inviernos. Si filtraron bien los datos, deberían obtener: 2018, n = 22 y media 25,91; 2019, n = 21 y media 24,05; 2020, n = 23 y media 18,35; 2021, n = 22 y media 27,77 [µg/m³N].
 
-### Qué prueba vamos a usar
+### Procedimientos elegidos y justificación
 
-ANOVA de 1 vía para muestras independientes, ya que la variable dependiente (MP2,5) es numérica continua y se compara entre grupos categóricos independientes.
+**ANOVA para muestras independientes.** Comparamos la concentración diaria promedio de MP2,5 (variable numérica) entre cuatro inviernos. Las muestras son independientes, porque cada invierno aporta días distintos, elegidos al azar dentro de ese invierno: no se mide el mismo día en más de un invierno, y por eso el día no es un caso que se repita.
 
-### Condiciones
-
-* **Independencia:** $k$ muestras obtenidas aleatoriamente y separadas. Si no se cumpliera, usaríamos un ANOVA de medidas repetidas.
-* **Normalidad:** La población sigue una distribución normal (se verificará con Shapiro-Wilk).
-* **Homocedasticidad:** Las muestras tienen la misma varianza (se verificará con Levene). Si fallara, aplicaríamos el ANOVA de Welch
+**Prueba de Scheffé.** Lo que interesa saber no es qué par de inviernos difiere, sino si 2020 se diferenció del promedio de 2018, 2019 y 2021. Es un contraste lineal, elegido antes de ver los resultados, y la prueba de Scheffé es la que controla el error de tipo I para contrastes de ese tipo.
 
 ### Hipótesis
 
-* $H_0$: Las medias poblacionales son iguales ($\mu_{2018} = \mu_{2019} = \mu_{2020} = \mu_{2021}$), en nuestro caso seria que la concentración diaria promedio poblacional de MP2,5 en la estación Las Condes es idéntica en los inviernos de 2018, 2019, 2020 y 2021.
-* $H_A$: Al menos un par de grupos tiene medias distintas.
+Sea $\mu_g$ la concentración diaria promedio de MP2,5 [µg/m³N] en la estación Las Condes en el invierno $g$, con $g \in \{2018, 2019, 2020, 2021\}$. Las muestras son independientes (días distintos en cada invierno).
 
-### Procedimiento Post-Hoc
+* $H_0$: en la estación Las Condes, la concentración diaria promedio de MP2,5 es la misma en los inviernos de 2018, 2019, 2020 y 2021; en fórmula, $\mu_{2018} = \mu_{2019} = \mu_{2020} = \mu_{2021}$.
+* $H_A$: en la estación Las Condes, la concentración diaria promedio de MP2,5 es distinta en al menos uno de esos inviernos; en fórmula, existen inviernos $g \neq h$ tales que $\mu_g \neq \mu_h$.
 
-Para la prueba post-hoc utilizaremos el método de Scheffé. Dado que el enunciado nos pide específicamente comparar el año 2020 contra el promedio de los otros tres años, esto constituye un contraste complejo lineal a posteriori. Scheffé es la prueba exacta para controlar la tasa de error en combinaciones lineales.
+### Datos
 
-### Ejecución en R
-
-```{r}
+```{r p1-datos}
+# Los datos se leen una sola vez
 datos <- read_csv2("EP05 Datos.csv")
 
 datos_p1 <- datos %>%
-    filter(estacion == "Las Condes", invierno %in% c(2018, 2019, 2020, 2021)) %>%
-    mutate(invierno = as.factor(invierno))
+  filter(estacion == "Las Condes", invierno %in% c(2018, 2019, 2020, 2021)) %>%
+  mutate(invierno = as.factor(invierno))
 
-# Verificación de filtrado según valores de control del enunciado
-datos_p1 %>%
-    group_by(invierno) %>%
-    summarise(
-        n = n(),
-        media = round(mean(mp25), 2)
-    )
+# Verificación del filtrado: n y media de cada invierno
+resumen_p1 <- datos_p1 %>%
+  group_by(invierno) %>%
+  summarise(n = n(), media = round(mean(mp25), 2))
+resumen_p1
 ```
 
-```{r}
-# Gráfico descriptivo de los datos y medias muestrales
+```{r p1-grafico}
+# Gráfico de los inviernos: cajas y media de cada uno
 ggplot(datos_p1, aes(x = invierno, y = mp25)) +
-    geom_boxplot(fill = "lightblue", alpha = 0.6, outlier.color = "red") +
-    stat_summary(fun = mean, geom = "point", shape = 18, size = 3.5, color = "darkblue") +
-    labs(
-        title = "Distribución y Media de MP2,5 por Invierno (Estación Las Condes)",
-        x = "Año del Invierno",
-        y = expression(paste("Concentración de ", MP[2.5], " [", mu, "g/", m^3, "N]")),
-        caption = "El rombo azul indica la media de cada grupo y los puntos rojos representan valores atípicos."
-    ) +
-    theme_bw()
+  geom_boxplot(fill = "lightblue", alpha = 0.6, outlier.color = "red") +
+  stat_summary(fun = mean, geom = "point", shape = 18, size = 3.5, color = "darkblue") +
+  labs(
+    title = "Concentración diaria de MP2,5 por invierno (estación Las Condes)",
+    x = "Invierno (año)",
+    y = "Concentración de MP2,5 [µg/m³N]",
+    caption = "El rombo azul indica la media de cada invierno y los puntos rojos, los valores atípicos."
+  ) +
+  theme_bw()
 ```
 
-```{r}
-# Comprobar normalidad por grupos para la Pregunta 1
-tapply(datos_p1$mp25, datos_p1$invierno, shapiro.test)
+### Verificación de las condiciones
+
+* **Escala de intervalos iguales:** la concentración de MP2,5 se mide en µg/m³N, una escala numérica de intervalos iguales: la diferencia entre dos concentraciones tiene el mismo significado en cualquier parte de la escala.
+* **Independencia:** los días de cada invierno se eligieron al azar, separados por 4 a 7 días, y son distintos en cada invierno. Por eso, dentro de cada invierno una concentración no depende de la de otro día, y tampoco hay días compartidos entre inviernos. Si esta condición no se cumpliera, el valor p no sería confiable, y un ANOVA para medidas repetidas no lo resolvería, porque ese análisis supone que se mide a los mismos casos en todas las condiciones.
+* **Normalidad:** se revisa en cada invierno con gráficos Q-Q, que se complementan con la prueba de Shapiro-Wilk. Si hubiera dudas (con muestras de este tamaño, desvíos marcados en los Q-Q), los resultados del ANOVA podrían no ser confiables, aunque con grupos de tamaño parecido es robusto a desviaciones moderadas.
+* **Homocedasticidad:** se revisa con el gráfico de cajas, la razón entre la mayor y la menor varianza y la prueba de Levene. Si hubiera dudas, se usa el ANOVA de Welch.
+
+```{r p1-normalidad}
+# Prueba de Shapiro-Wilk de cada invierno (complemento de los gráficos Q-Q)
+shapiro_p1 <- datos_p1 %>%
+  group_by(invierno) %>%
+  shapiro_test(mp25)
+shapiro_p1
 ```
 
-```{r}
-# Gráfico Q-Q para cada invierno en la estación Las Condes
+```{r p1-qq}
+# Gráficos Q-Q de cada invierno
 ggplot(datos_p1, aes(sample = mp25)) +
-    stat_qq(color = "steelblue", alpha = 0.8) +
-    stat_qq_line(color = "firebrick", linetype = "dashed") +
-    facet_wrap(~invierno, scales = "free") +
-    labs(
-        title = "Gráficos Q-Q de Concentración de MP2,5 por Invierno (Las Condes)",
-        x = "Cuantiles teóricos",
-        y = "Cuantiles muestrales [µg/m³N]"
-    ) +
-    theme_bw()
+  stat_qq(color = "steelblue", alpha = 0.8) +
+  stat_qq_line(color = "firebrick", linetype = "dashed") +
+  facet_wrap(~invierno, scales = "free") +
+  labs(
+    title = "Gráficos Q-Q de la concentración de MP2,5 por invierno (Las Condes)",
+    x = "Cuantiles teóricos",
+    y = "Cuantiles muestrales [µg/m³N]"
+  ) +
+  theme_bw()
 ```
 
-Gracias a la prueba de Shapiro-Wilk y el grafico Q-Q plot, confirmamos que se cumplen las condiciones de normalidad. 
+```{r p1-homocedasticidad}
+# Razón entre la mayor y la menor varianza y prueba de Levene
+varianzas_p1 <- datos_p1 %>%
+  group_by(invierno) %>%
+  summarise(varianza = var(mp25))
+razon_varianzas <- max(varianzas_p1$varianza) / min(varianzas_p1$varianza)
 
-```{r}
-# Prueba de Levene para Pregunta 1
-LeveneTest(mp25 ~ invierno, data = datos_p1)
+levene_p1 <- levene_test(datos_p1, mp25 ~ invierno)
+levene_p1
 ```
 
-```{r}
-# ANOVA Ómnibus
-anova_p1 <- aov(mp25 ~ invierno, data = datos_p1)
-summary(anova_p1)
+Los gráficos Q-Q de cada invierno siguen la recta sin desvíos marcados, y los valores p de la prueba de Shapiro-Wilk van de `r fmt(min(shapiro_p1$p), 3)` a `r fmt(max(shapiro_p1$p), 3)`, por lo que no hay razones para dudar de la normalidad (que una prueba no rechace no prueba que la condición se cumpla). En el gráfico de cajas, la dispersión de los inviernos es parecida: la razón entre la mayor y la menor varianza es `r fmt(razon_varianzas, 2)` y la prueba de Levene da p = `r fmt(levene_p1$p, 3)`, por lo que tampoco hay razones para dudar de la homocedasticidad. Aun así, aplicamos el ANOVA de Welch como contraste de robustez.
+
+### Pruebas en R
+
+```{r p1-anova}
+# ANOVA ómnibus para muestras independientes
+anova_p1 <- anova_test(datos_p1, mp25 ~ invierno)
+anova_p1
+
+# ANOVA de Welch, como contraste de robustez a la homocedasticidad
+welch_p1 <- welch_anova_test(datos_p1, mp25 ~ invierno)
+welch_p1
 ```
 
-```{r}
-# Contraste de Scheffé (2020 vs Promedio del resto)
-# Niveles ordenados: 2018, 2019, 2020, 2021
-# Pesos del contraste: -1/3, -1/3, 1, -1/3
-contraste_2020 <- matrix(c(-1 / 3, -1 / 3, 1, -1 / 3), ncol = 1)
-ScheffeTest(anova_p1, contrasts = contraste_2020)
+El post hoc corresponde solo si el ANOVA ómnibus rechaza la hipótesis nula. Con p = `r fmt(anova_p1$p, 4)` y α = `r fmt(alfa, 2)`, `r if (anova_p1$p < alfa) "se rechaza, por lo que corresponde aplicar el post hoc" else "no se rechaza, por lo que no corresponde aplicar el post hoc (se aplica de todos modos, como ejercicio, como pide el enunciado)"`.
 
-# Comparaciones por pares con Holm
-pairwise.t.test(datos_p1$mp25, datos_p1$invierno, p.adjust.method = "holm", pool.sd = TRUE)
+```{r p1-scheffe}
+# Modelo de ANOVA, necesario para la prueba de Scheffé
+modelo_p1 <- aov(mp25 ~ invierno, data = datos_p1)
+
+# Contraste: 2020 contra el promedio de 2018, 2019 y 2021.
+# Los niveles están ordenados 2018, 2019, 2020, 2021; los coeficientes suman cero.
+contraste_2020 <- matrix(c(-1 / 3, -1 / 3, 1, -1 / 3), ncol = 1,
+                         dimnames = list(levels(datos_p1$invierno), "2020 contra los demás"))
+
+scheffe_p1 <- ScheffeTest(modelo_p1, contrasts = contraste_2020)
+scheffe_p1
+
+# Diferencia estimada, intervalo de confianza y valor p del contraste
+contraste_resultado <- as.data.frame(scheffe_p1$invierno)[1, ]
+contraste_resultado
 ```
 
-### Conclusiones de la Pregunta 1
-Tras verificar que se cumplen las condiciones estadísticas (con valores *p* de Shapiro y Levene mayores a 0.05), realizamos el ANOVA y obtuvimos un valor *p* de 0.0447. Como este valor es menor al nivel de significación $\alpha = 0.05$, se rechaza la hipótesis nula (dato que es apoyado visualmente en el gráfico de cajas y medias muestrales). Por lo tanto, sí corresponde aplicar el procedimiento *post-hoc*, ya que existen diferencias significativas entre al menos un par de inviernos.
+```{r p1-holm}
+# Todos los pares de inviernos con la corrección de Holm (pruebas t con varianza combinada)
+holm_p1 <- pairwise_t_test(datos_p1, mp25 ~ invierno, p.adjust.method = "holm")
+holm_p1
 
-Al analizar el contraste específico de Scheffé (2020 contra el promedio de 2018, 2019 y 2021), evaluamos si ese año en particular fue distinto globalmente al resto. Por otro lado, al revisar las comparaciones por pares con la corrección de Holm (requerida por el enunciado), notamos que el único par con una diferencia estadísticamente significativa ($p < 0.05$) es 2020 frente a 2021.
+pares_significativos <- holm_p1 %>%
+  filter(p.adj < alfa) %>%
+  mutate(par = paste(group1, "y", group2))
+```
 
-En cuanto al contexto, concluimos que la concentración de $\text{MP}_{2,5}$ en la estación Las Condes no se mantuvo igual en todos los inviernos analizados. Específicamente, el año 2020 (marcado por las cuarentenas) registró niveles de contaminación significativamente más bajos que el invierno de 2021, aunque no encontramos evidencia estadística suficiente para afirmar que haya diferido del promedio general de los demás años analizados.
+**Comparación entre Scheffé y todos los pares con Holm.** Los dos procedimientos responden preguntas distintas. El contraste de Scheffé compara 2020 con el promedio de los otros tres inviernos, y controla el error de todos los contrastes posibles, no solo el de este: por eso es muy conservador. Holm compara cada par de inviernos y solo corrige por 6 comparaciones, así que exige menos a cada una. Esto explica que puedan diferir: el promedio de los demás inviernos incluye a 2018 y 2019, que están más cerca de 2020 que 2021, de modo que la diferencia del contraste es menor que la del par 2020 y 2021, y Scheffé además la exige con una vara más alta. En nuestros datos, Scheffé tiene p = `r fmt(contraste_resultado$pval, 3)` y Holm encuentra diferencia en `r if (nrow(pares_significativos) > 0) paste(pares_significativos$par, collapse = "; ") else "ningún par"`.
+
+### Conclusión de la pregunta 1
+
+El ANOVA para muestras independientes entregó F(`r anova_p1$DFn`, `r anova_p1$DFd`) = `r fmt(anova_p1$F, 2)` y un valor p = `r fmt(anova_p1$p, 4)`; el ANOVA de Welch, F = `r fmt(welch_p1$statistic, 2)` y un valor p = `r fmt(welch_p1$p, 4)`. Con un nivel de significación de 0,05, `r if (anova_p1$p < alfa) "se rechaza la hipótesis nula: hay evidencia suficiente de que la concentración diaria promedio de MP2,5 en Las Condes fue distinta en al menos uno de los inviernos de 2018 a 2021, lo que también se ve en el gráfico de cajas" else "no se rechaza la hipótesis nula: no hay evidencia suficiente de diferencias entre los inviernos"`.
+
+Respecto de lo que interesaba saber, el contraste de Scheffé estima que el invierno de 2020 tuvo una concentración promedio `r fmt(abs(contraste_resultado$diff), 2)` µg/m³N `r if (contraste_resultado$diff < 0) "menor" else "mayor"` que el promedio de los otros tres inviernos (intervalo de confianza del 95 %: de `r fmt(contraste_resultado$lwr.ci, 2)` a `r fmt(contraste_resultado$upr.ci, 2)` µg/m³N; p = `r fmt(contraste_resultado$pval, 3)`). `r if (contraste_resultado$pval < alfa) "Con ese valor p, el invierno de 2020 se diferenció del promedio de los demás." else "Como p es mayor que 0,05, no hay evidencia suficiente de que el invierno de 2020 se haya diferenciado del promedio de los demás inviernos, aunque el intervalo no descarta una diferencia."`
+
+En las comparaciones de todos los pares con la corrección de Holm, la diferencia que se detecta es entre `r if (nrow(pares_significativos) > 0) paste(pares_significativos$par, collapse = "; ") else "ningún par"`: la concentración del invierno de 2020 (media `r fmt(resumen_p1$media[resumen_p1$invierno == "2020"], 2)` µg/m³N) fue menor que la del invierno de 2021 (media `r fmt(resumen_p1$media[resumen_p1$invierno == "2021"], 2)` µg/m³N). Para los demás pares no hay evidencia suficiente de una diferencia.
 
 ---
 
@@ -140,243 +187,156 @@ En cuanto al contexto, concluimos que la concentración de $\text{MP}_{2,5}$ en 
 
 En el invierno de 2022, ¿la concentración diaria promedio de MP2,5 fue la misma en las estaciones Cerro Navia, La Florida y Quilicura? Es un primer análisis exploratorio: interesa identificar qué pares de estaciones merecen un estudio más detallado, en el que se descartarán los falsos positivos. Si filtraron bien los datos, deberían obtener: Cerro Navia, n = 23 y media 47,74; La Florida, n = 23 y media 44,74; Quilicura, n = 23 y media 45,00 [µg/m³N].
 
-### Qué prueba vamos a usar
+### Procedimientos elegidos y justificación
 
-ANOVA de una vía para muestras independientes porque comparamos la media de una variable continua en tres grupos independientes categóricos.
+**ANOVA para muestras correlacionadas (medidas repetidas).** Las tres estaciones miden los mismos días del invierno de 2022: el día es el caso, y cada estación es una condición en que se lo mide. Por eso las muestras son correlacionadas y no independientes. (En una primera versión de esta pregunta habíamos usado un ANOVA para muestras independientes, y lo corregimos porque ignora que las estaciones miden los mismos días.)
 
-### Condiciones
-
-* **Independencia:** Se asume por el muestreo aleatorio. Si no se cumpliera, el modelo ANOVA de muestras independientes no podria ser aplicado.
-* **Normalidad:** Se verificará con Shapiro-Wilk. Si no se cumpliera, tendríamos que recurrir a alguna prueba no parametrica.
-* **Homocedasticidad:** Se verificará con Levene. Si no hubiera varianzas iguales, tendríamos que corregir usando un ANOVA de Welch en lugar del estándar.
+**Pruebas t pareadas de todos los pares con la corrección de Benjamini y Hochberg (BH).** Es un análisis exploratorio, y los falsos positivos se descartarán después en un estudio más detallado. Entonces, lo que interesa controlar es la proporción esperada de falsos descubrimientos y no la probabilidad de cometer al menos un falso positivo, que es lo que controlan Holm o Bonferroni. Las pruebas t pareadas sin ajuste (nuestra elección anterior) no controlan ningún error, por lo que no corresponden.
 
 ### Hipótesis
 
-* $H_0$: Las medias de las concentraciones diarias de MP2,5 en las estaciones Cerro Navia, La Florida y Quilicura en el invierno son iguales ($\mu_{CN} = \mu_{LF} = \mu_{Q}$).
-* $H_A$: Al menos una de las medias es diferente.
+Sea $\mu_d$ la media de las diferencias de concentración diaria de MP2,5 [µg/m³N] que miden dos estaciones un mismo día del invierno de 2022. Las muestras son correlacionadas (los mismos días en las tres estaciones).
 
-### Procedimiento Post-Hoc
+* $H_0$: en el invierno de 2022, en promedio, no hay diferencias entre las concentraciones diarias de MP2,5 que miden dos de las estaciones Cerro Navia, La Florida y Quilicura un mismo día; es decir, la media de las diferencias de un mismo día es cero para todos los pares de estaciones. En fórmula, $\mu_d = 0$ para cada par de estaciones.
+* $H_A$: en el invierno de 2022, la media de las diferencias de un mismo día entre las concentraciones de MP2,5 de dos de esas estaciones es distinta de cero en al menos un par. En fórmula, $\mu_d \neq 0$ para algún par de estaciones.
 
-El procedimiento a utilizar será Fisher (pruebas T sin ajuste). Como el enunciado recalca que es un análisis "exploratorio" y que los falsos positivos "se descartarán en un estudio más detallado", no es pertinente usar métodos conservadores (como Tukey o Holm) que aumenten el riesgo de falsos negativos. Fisher maximiza la sensibilidad estadística.
+### Datos
 
-### Implementación en R
-
-```{r}
+```{r p2-datos}
+# Datos del invierno de 2022 en las tres estaciones, ordenados por estación y día
 datos_p2 <- datos %>%
-    filter(invierno == 2022, estacion %in% c("Cerro Navia", "La Florida", "Quilicura")) %>%
-    mutate(estacion = as.factor(estacion))
+  filter(invierno == 2022, estacion %in% c("Cerro Navia", "La Florida", "Quilicura")) %>%
+  mutate(estacion = as.factor(estacion), dia = as.factor(fecha)) %>%
+  arrange(estacion, dia)
+
+# Verificación del filtrado: n y media de cada estación
+resumen_p2 <- datos_p2 %>%
+  group_by(estacion) %>%
+  summarise(n = n(), media = round(mean(mp25), 2))
+resumen_p2
+
+# Formato ancho para calcular las diferencias de un mismo día entre pares de estaciones
+diferencias_p2 <- datos_p2 %>%
+  select(dia, estacion, mp25) %>%
+  pivot_wider(names_from = estacion, values_from = mp25) %>%
+  mutate(
+    `Cerro Navia - La Florida` = `Cerro Navia` - `La Florida`,
+    `Cerro Navia - Quilicura` = `Cerro Navia` - Quilicura,
+    `La Florida - Quilicura` = `La Florida` - Quilicura
+  ) %>%
+  pivot_longer(cols = contains(" - "), names_to = "par", values_to = "diferencia")
 ```
-```{r}
-# Gráfico descriptivo de los datos y medias muestrales
+
+```{r p2-grafico}
+# Gráfico de las estaciones: cajas y media de cada una
 ggplot(datos_p2, aes(x = estacion, y = mp25)) +
-    geom_boxplot(fill = "lightgreen", alpha = 0.5, outlier.color = "red") +
-    stat_summary(fun = mean, geom = "point", shape = 18, size = 3.5, color = "darkgreen") +
-    labs(
-        title = "Distribución y Media de MP2,5 por Estación (Invierno 2022)",
-        x = "Estación de Monitoreo",
-        y = expression(paste("Concentración de ", MP[2.5], " [", mu, "g/", m^3, "N]")),
-        caption = "El rombo verde indica la media de cada grupo."
-    ) +
-    theme_bw()
+  geom_boxplot(fill = "lightgreen", alpha = 0.5, outlier.color = "red") +
+  stat_summary(fun = mean, geom = "point", shape = 18, size = 3.5, color = "darkgreen") +
+  labs(
+    title = "Concentración diaria de MP2,5 por estación (invierno de 2022)",
+    x = "Estación de monitoreo",
+    y = "Concentración de MP2,5 [µg/m³N]",
+    caption = "El rombo verde indica la media de cada estación."
+  ) +
+  theme_bw()
 ```
 
-```{r}
-# Comprobar normalidad por grupos para la Pregunta 2
-tapply(datos_p2$mp25, datos_p2$estacion, shapiro.test)
+### Verificación de las condiciones
+
+* **Escala de intervalos iguales:** la concentración de MP2,5 se mide en µg/m³N, una escala numérica de intervalos iguales.
+* **Independencia entre los días:** los días se eligieron al azar y separados por 4 a 7 días, por lo que lo que ocurre en un día no depende de lo que ocurrió en otro, aunque las mediciones de un mismo día en las tres estaciones sí estén relacionadas (eso es lo que el análisis de medidas repetidas considera). Si no se cumpliera, el valor p no sería confiable.
+* **Normalidad de las diferencias:** se revisa en la diferencia de cada par de estaciones con gráficos Q-Q, que se complementan con la prueba de Shapiro-Wilk. Si hubiera dudas, el resultado del ANOVA podría no ser confiable.
+* **Esfericidad:** las varianzas de las diferencias entre pares de estaciones deben ser iguales. Se revisa con la prueba de Mauchly y con la estimación $\hat{\varepsilon}$ de Greenhouse-Geisser. El ANOVA no es robusto a su falta: si no se cumple, hay que corregir los grados de libertad (Greenhouse-Geisser si $\hat{\varepsilon}_{GG}$ es menor que 0,60, y Huynh-Feldt si no).
+
+```{r p2-normalidad}
+# Prueba de Shapiro-Wilk de las diferencias de cada par
+shapiro_p2 <- diferencias_p2 %>%
+  group_by(par) %>%
+  shapiro_test(diferencia)
+shapiro_p2
 ```
 
-```{r}
-# Gráfico Q-Q para cada estación en el invierno de 2022
-ggplot(datos_p2, aes(sample = mp25)) +
-    stat_qq(color = "steelblue", alpha = 0.8) +
-    stat_qq_line(color = "firebrick", linetype = "dashed") +
-    facet_wrap(~estacion, scales = "free") +
-    labs(
-        title = "Gráficos Q-Q de Concentración de MP2,5 por Estación (2022)",
-        x = "Cuantiles teóricos",
-        y = "Cuantiles muestrales [µg/m³N]"
-    ) +
-    theme_bw()
-```
-
-A partir de los resultados de Shapiro-Wilk, notamos que Cerro Navia y Quilicura cumplen con la normalidad. Sin embargo, La Florida no cumple este supuesto (p = 0.0042), lo que también se refleja en su gráfico Q-Q. A pesar de esto, como las tres estaciones tienen exactamente el mismo tamaño de muestra (n = 23), el ANOVA resulta ser bastante robusto frente a esta desviación. Por esta razón, y sumado a que la prueba de Levene sí nos validó la homocedasticidad, decidimos continuar con el ANOVA estándar en lugar de pasar a una prueba no paramétrica como Kruskal-Wallis.
-
-```{r}
-# Prueba de Levene para Pregunta 2
-LeveneTest(mp25 ~ estacion, data = datos_p2)
-```
-
-```{r}
-# ANOVA Ómnibus
-anova_p2 <- aov(mp25 ~ estacion, data = datos_p2)
-summary(anova_p2)
-```
-
-```{r}
-# Post-hoc sin ajuste (Fisher LSD para estudio exploratorio)
-pairwise.t.test(datos_p2$mp25, datos_p2$estacion, p.adjust.method = "none", pool.sd = TRUE)
-
-# Comparaciones por pares con Holm (Requerido por enunciado)
-pairwise.t.test(datos_p2$mp25, datos_p2$estacion, p.adjust.method = "holm", pool.sd = TRUE)
-```
-
-### Conclusiones de la Pregunta 2
-
-Según los resultados de la prueba ómnibus ($p > 0,05$), no existe evidencia estadística suficiente para rechazar la hipótesis nula. Esto significa que no podemos afirmar que haya diferencias en la concentración de $\text{MP}_{2,5}$ entre las tres estaciones durante el invierno de 2022 (lo cual, en concordancia con el gráfico de cajas, donde se observa una alta superposición en las distribuciones y una notable cercanía entre los promedios de las tres estaciones, respalda esto).
-
-Al no encontrar diferencias globales, técnicamente no corresponde aplicar un procedimiento *post-hoc*. De todos modos, para cumplir con el enunciado, realizamos el análisis exploratorio con Fisher y lo comparamos con el ajuste de Holm.
-
-En la práctica, ambos métodos llegan a la misma conclusión: no hay diferencias significativas entre ningún par de estaciones. La diferencia está en cómo manejan los valores *p*. Holm castiga estos valores para controlar los falsos positivos (acercándolos a 1), siendo mucho más conservador, mientras que Fisher no hace ajustes y entrega valores *p* más bajos. Sin embargo, en este caso, ni siquiera el método de Fisher logró detectar diferencias bajo el umbral de 0,05.
-
----
-
-### Corrección pregunta 2
-Al finalizar la actividad nos dimos cuenta como grupo que nuestro analisis de la pregunta 2 fue errado, utilizando ANOVA independiente cuando no lo era, por eso, aqui esta la corrección:
-
-## Pregunta 2 - corregida
-
-En el invierno de 2022, ¿la concentración diaria promedio de MP2,5 fue la misma en las estaciones Cerro Navia, La Florida y Quilicura? Es un primer análisis exploratorio: interesa identificar qué pares de estaciones merecen un estudio más detallado, en el que se descartarán los falsos positivos. Si filtraron bien los datos, deberían obtener: Cerro Navia, n = 23 y media 47,74; La Florida, n = 23 y media 44,74; Quilicura, n = 23 y media 45,00 [µg/m³N].
-
-### Qué prueba vamos a usar
-
-ANOVA de medidas repetidas, con post-hoc poco conservador debido a que las 3 estaciones miden los mismos dias del mismo invierno, donde cada dia funciona como un sujeto y se mide en las 3 estaciones
-
-### Condiciones
-
-* **Escala continua:** La concentración de $\text{MP}_{2,5}$ $[\mu\text{g/m}^3\text{N}]$ es cuantitativa continua de razón.
-* **Independencia entre casos:** Las observaciones provienen de 23 fechas distintas; se asume suficiente separación temporal para descartar autocorrelación serial climática.
-* **Normalidad de las diferencias:** Las diferencias diarias entre pares de estaciones deben distribuirse normalmente, lo que se evalúa con Shapiro-Wilk y gráficos Q-Q. 
-* **Esfericidad:** Las varianzas de las diferencias entre pares de estaciones deben ser homogéneas, verificado mediante la prueba de Mauchly. Si no se cumple ($p < \alpha$), se infla el error tipo I y se deben corregir los grados de libertad de $F$ con Greenhouse-Geisser o Huynh-Feldt.
-
-### Hipótesis
-
-* $H_0$: En promedio, no existen diferencias entre las concentraciones de MP2,5 que registran las estaciones para un mismo día. Es decir, para todo par $X, Y \in \{\text{Cerro Navia}, \text{La Florida}, \text{Quilicura}\}$, se cumple que $\mu_{d_{X-Y}} = 0$.
-* $H_A$: La media de las diferencias entre las concentraciones de dos estaciones para un mismo día es distinta de cero para al menos un par.
-
-### Procedimiento Post-Hoc 
-
-Se selecciona el procedimiento de mínima diferencia significativa de Fisher (Fisher LSD pareado), consistente en pruebas $t$ pareadas sin ajuste en los valores $p$ (p.adjust.method = "none"). Como el enunciado señala expresamente que se trata de un estudio exploratorio y que los falsos positivos se descartarán en una etapa posterior más exhaustiva, se prioriza minimizar la tasa de falsos negativos (aumentando la potencia estadística para detectar cualquier indicio de diferencia), descartando métodos conservadores como Tukey o Bonferroni. 
-
-### Implementación en R
-
-```{r}
-# 1. Filtrar los datos para el invierno de 2022 y las tres estaciones de interés
-datos_p2 <- datos %>%
-    filter(invierno == 2022, estacion %in% c("Cerro Navia", "La Florida", "Quilicura")) %>%
-    mutate(
-        estacion = as.factor(estacion),
-        dia = as.factor(fecha)
-    )
-
-# Verificación de filtrado según valores de control del enunciado
-datos_p2 %>%
-    group_by(estacion) %>%
-    summarise(
-        n = n(),
-        media = round(mean(mp25), 2)
-    )
-
-# 2. Reestructurar a formato ancho para calcular las diferencias pareadas por día
-datos_p2_anchos <- datos_p2 %>%
-    select(dia, estacion, mp25) %>%
-    pivot_wider(names_from = estacion, values_from = mp25) %>%
-    rename(CN = `Cerro Navia`, LF = `La Florida`, Q = `Quilicura`) %>%
-    mutate(
-        `CN - LF` = CN - LF,
-        `CN - Q`  = CN - Q,
-        `LF - Q`  = LF - Q
-    )
-
-# Formato largo de las diferencias para análisis gráfico y Shapiro-Wilk
-diferencias_largas <- datos_p2_anchos %>%
-    pivot_longer(
-        cols = c(`CN - LF`, `CN - Q`, `LF - Q`),
-        names_to = "Par",
-        values_to = "Diferencia"
-    ) %>%
-    mutate(Par = as.factor(Par))
-```
-```{r}
-# 3. Comprobación de normalidad sobre las diferencias pareadas
-diferencias_largas %>%
-    group_by(Par) %>%
-    shapiro_test(Diferencia)
-```
-
-```{r}
-# 4. Gráficos Q-Q de las diferencias entre pares de estaciones
+```{r p2-qq}
+# Gráficos Q-Q de las diferencias de cada par de estaciones
 ggqqplot(
-    diferencias_largas,
-    x = "Diferencia",
-    facet.by = "Par",
-    palette = c("steelblue", "steelblue1", "steelblue4"),
-    xlab = "Cuantil teórico",
-    ylab = "Cuantil observado [µg/m³N]",
-    title = "Gráficos Q-Q de las diferencias diarias de MP2,5 por par"
+  diferencias_p2,
+  x = "diferencia",
+  facet.by = "par",
+  color = "steelblue",
+  xlab = "Cuantiles teóricos",
+  ylab = "Cuantiles muestrales de la diferencia [µg/m³N]",
+  title = "Gráficos Q-Q de las diferencias diarias de MP2,5 entre estaciones"
 )
 ```
 
-```{r}
-# 5. Gráfico descriptivo e inferencial pertinente (Diferencias pareadas e Intervalos de Confianza)
-m_p2 <- choose(nlevels(datos_p2$estacion), 2)
-alfa_p2 <- 0.05
+### Pruebas en R
+
+```{r p2-anova}
+# ANOVA ómnibus de medidas repetidas: dv = concentración, wid = día, within = estación
+anova_p2 <- anova_test(data = datos_p2, dv = mp25, wid = dia, within = estacion,
+                       detailed = TRUE)
+anova_p2
+
+# Resultados de la estación, con las pruebas de esfericidad y sus correcciones
+efecto_p2 <- anova_p2$ANOVA %>% filter(Effect == "estacion")
+mauchly_p2 <- anova_p2$`Mauchly's Test for Sphericity`
+correcciones_p2 <- anova_p2$`Sphericity Corrections`
+
+# Corrección según la regla: Greenhouse-Geisser si ε_GG < 0,60; Huynh-Feldt si no
+gg_epsilon <- correcciones_p2$GGe
+if (gg_epsilon < 0.60) {
+  correccion <- "Greenhouse-Geisser"
+  epsilon <- gg_epsilon
+  p_corregido <- correcciones_p2$`p[GG]`
+} else {
+  correccion <- "Huynh-Feldt"
+  epsilon <- correcciones_p2$HFe
+  p_corregido <- correcciones_p2$`p[HF]`
+}
+
+# Grados de libertad corregidos
+gl_numerador <- epsilon * efecto_p2$DFn
+gl_denominador <- epsilon * efecto_p2$DFd
+```
+
+La prueba de Mauchly dio W = `r fmt(mauchly_p2$W, 3)` y p = `r fmt(mauchly_p2$p, 5)`; como p es menor que α = `r fmt(alfa, 2)`, no se cumple la esfericidad, por lo que corresponde corregir los grados de libertad. Como $\hat{\varepsilon}_{GG}$ = `r fmt(gg_epsilon, 3)` `r if (gg_epsilon < 0.60) "es menor" else "no es menor"` que 0,60, se usa la corrección de `r correccion` ($\hat{\varepsilon}$ = `r fmt(epsilon, 3)`).
+
+Con la corrección, el ANOVA ómnibus da F(`r fmt(gl_numerador, 2)`; `r fmt(gl_denominador, 2)`) = `r fmt(efecto_p2$F, 3)` y un valor p corregido = `r fmt(p_corregido, 3)`. Como p es mayor que α = `r fmt(alfa, 2)`, no se rechaza la hipótesis nula y, por lo tanto, el post hoc no corresponde. Como pide el enunciado, lo aplicamos de todos modos, como ejercicio.
+
+```{r p2-posthoc}
+# Pruebas t pareadas de todos los pares, con la corrección de Benjamini y Hochberg
+# (los días están en el mismo orden en cada estación)
+bh_p2 <- pairwise_t_test(datos_p2, mp25 ~ estacion, paired = TRUE, p.adjust.method = "BH")
+bh_p2
+
+# Todos los pares con la corrección de Holm
+holm_p2 <- pairwise_t_test(datos_p2, mp25 ~ estacion, paired = TRUE, p.adjust.method = "holm")
+holm_p2
+```
+
+```{r p2-grafico-diferencias}
+# Diferencia media de cada par, con intervalos de Bonferroni (nivel 1 - alfa / m)
+m_pares <- choose(nlevels(datos_p2$estacion), 2)
 
 ggerrorplot(
-    diferencias_largas,
-    x = "Par",
-    y = "Diferencia",
-    desc_stat = "mean_ci",
-    ci = 1 - alfa_p2 / m_p2,
-    color = "steelblue",
-    xlab = "Comparación entre estaciones",
-    title = "Diferencias medias diarias de MP2,5 con intervalos de Bonferroni (Invierno 2022)"
+  diferencias_p2,
+  x = "par",
+  y = "diferencia",
+  desc_stat = "mean_ci",
+  ci = 1 - alfa / m_pares,
+  color = "steelblue",
+  xlab = "Par de estaciones",
+  ylab = "Diferencia diaria de MP2,5 [µg/m³N]",
+  title = "Diferencia media diaria de MP2,5 entre estaciones\n(invierno de 2022, intervalos de Bonferroni)"
 ) +
-    labs(y = expression(paste("Diferencia diaria de ", MP[2.5], " [", mu, "g/", m^3, "N]"))) +
-    geom_hline(yintercept = 0, linetype = "dashed", color = "firebrick") +
-    theme_bw()
+  geom_hline(yintercept = 0, linetype = "dashed", color = "firebrick") +
+  theme_bw()
 ```
 
+**Comparación entre Holm y BH.** Holm controla la probabilidad de cometer al menos un falso positivo, y BH, la proporción esperada de falsos descubrimientos, por lo que BH es menos exigente. En estos datos coinciden: ninguno de los dos encuentra diferencias. La razón es que, sin ajuste, ningún par tiene un valor p menor que 0,05 (el menor es `r fmt(min(bh_p2$p), 3)`), y ambas correcciones solo pueden mantener o subir esos valores p, de modo que ningún par puede quedar bajo 0,05.
 
-```{r}
-# 6. Ejecución del ANOVA ómnibus de medidas repetidas
-anova_p2 <- anova_test(
-    data = datos_p2,
-    dv = mp25,
-    wid = dia,
-    within = estacion,
-    detailed = TRUE
-)
-print(anova_p2)
-```
+### Conclusión de la pregunta 2
 
-```{r}
-# 7. Procedimiento post hoc exploratorio (Fisher LSD pareado sin corrección)
-post_fisher <- pairwise_t_test(
-    data = datos_p2,
-    formula = mp25 ~ estacion,
-    paired = TRUE,
-    p.adjust.method = "none",
-    detailed = TRUE
-)
-print(post_fisher, width = Inf)
+El ANOVA de medidas repetidas, con la corrección de `r correccion`, dio F(`r fmt(gl_numerador, 2)`; `r fmt(gl_denominador, 2)`) = `r fmt(efecto_p2$F, 3)` y un valor p corregido = `r fmt(p_corregido, 3)`. Con un nivel de significación de 0,05, no se rechaza la hipótesis nula: no hay evidencia suficiente de que la concentración diaria promedio de MP2,5 haya sido distinta entre las estaciones Cerro Navia, La Florida y Quilicura en el invierno de 2022. Esto concuerda con el gráfico de cajas, donde las tres estaciones se superponen mucho y sus medias están cerca, y con el gráfico de diferencias, donde los intervalos de Bonferroni de todos los pares incluyen el cero.
 
-# 8. Comparaciones por pares con corrección de Holm pareada
-post_holm <- pairwise_t_test(
-    data = datos_p2,
-    formula = mp25 ~ estacion,
-    paired = TRUE,
-    p.adjust.method = "holm",
-    detailed = TRUE
-)
-print(post_holm, width = Inf)
-```
-
-### Conclusiones de la Pregunta 2 
-
-La evaluación de normalidad sobre las diferencias pareadas arrojó valores p > 0,05 en la prueba de Shapiro-Wilk para todos los pares (CN - LF: p = 0,858; CN - Q: p = 0,584; LF - Q: p = 0,764), lo que se corrobora en los gráficos Q-Q donde los puntos siguen las rectas teóricas dentro de las bandas de confianza. Sin embargo, la prueba de Mauchly resultó estadísticamente significativa (W = 0,505; p = 0,00076), evidenciando una violación del supuesto de esfericidad. Como la estimación entrega GGe = 0,669 (>= 0,60), siguiendo las directrices de la cátedra se aplica la corrección de Huynh-Feldt (HFe = 0,696).
-
-Con dicha corrección, la prueba ómnibus arroja un estadístico F(1,39; 30,62) = 0,952 con un valor p = 0,367. Dado que p > 0,05, no existe evidencia estadística suficiente para rechazar la hipótesis nula, concluyéndose que no se observan diferencias significativas globales entre estaciones. Por regla metodológica formal, al no ser significativa la prueba ómnibus, no corresponde aplicar un procedimiento post hoc.
-
-No obstante, al realizar las comparaciones pareadas con fines exploratorios, el procedimiento de Fisher LSD no detecta diferencias significativas en ningún par (CN vs LF: p = 0,349; CN vs Q: p = 0,207; LF vs Q: p = 0,884). Al aplicar la corrección de Holm, los valores p se penalizan y aumentan (0,698; 0,622 y 0,884 respectivamente), manteniendo la misma conclusión. Visualmente, el gráfico de diferencias medias confirma esta situación, pues los intervalos de Bonferroni de todos los pares abarcan holgadamente el cero.
-
-Por lo tanto, se concluye con un 95% de confianza que no hay evidencia para afirmar que la concentración diaria de MP2,5 haya sido distinta entre Cerro Navia, La Florida y Quilicura en el invierno de 2022.
+Como el ómnibus no rechaza, el post hoc no corresponde. Aun así, lo aplicamos como ejercicio: con la corrección de Benjamini y Hochberg, los valores p ajustados van de `r fmt(min(bh_p2$p.adj), 3)` a `r fmt(max(bh_p2$p.adj), 3)`, todos mayores que 0,05. Por lo tanto, con estos resultados, ningún par de estaciones se destaca como candidato para un estudio más detallado.
