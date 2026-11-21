@@ -1,0 +1,293 @@
+---
+title: "EP04 - Equipo 1"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(dplyr)
+library(tidyr)
+library(RVAideMemoire)
+library(rcompanion)
+
+# Formatea un número con coma decimal para usarlo en el texto
+fmt <- function(x, decimales = 3) {
+  format(round(x, decimales), decimal.mark = ",", nsmall = decimales)
+}
+
+# Nivel de significación de todas las pruebas
+alfa <- 0.05
+```
+
+# Pregunta 1
+
+Una agencia de marketing desea determinar si hay una diferencia significativa en la efectividad de tres estrategias publicitarias utilizadas para promocionar un nuevo producto. Para ello, se ha recopilado información de personas que fueron expuestas a las tres estrategias publicitarias, registrando si mostraron una aceptación (A) o rechazo (R) a cada una de ellas. ¿Qué puede concluir la agencia de marketing sobre la efectividad de las estrategias publicitarias para promover el nuevo producto?
+
+Indicación: obtengan la muestra de 50 personas del archivo "EP04 Datos.csv", que se adjunta a esta tarea, usando la semilla 112.
+
+## Prueba elegida
+
+Se utilizará la prueba Q de Cochran, porque la respuesta (aceptación o rechazo) es una variable dicotómica, y se mide en las mismas personas con tres estrategias publicitarias: son tres mediciones apareadas (datos apareados) de una misma variable dicotómica, cuyas frecuencias de aceptación y rechazo queremos comparar entre las estrategias.
+
+## Hipótesis
+
+* H0: la proporción de personas que aceptan es la misma con las tres estrategias.
+* HA: la proporción de personas que aceptan es distinta con al menos una de las estrategias.
+
+## Procedimiento
+
+```{r p1-datos}
+# Lectura de los datos (se leen una sola vez) y muestra de 50 personas con la semilla 112
+datos <- read.csv("EP04 Datos.csv", sep = ";", stringsAsFactors = TRUE)
+n_poblacion <- nrow(datos)
+
+set.seed(112)
+muestra_p1 <- datos %>% sample_n(50)
+
+# Formato largo: una fila por persona y estrategia. La persona (bloque) se identifica
+# antes de pasar a formato largo, para que cada una conserve su propio número.
+datos_largos <- muestra_p1 %>%
+  mutate(Persona = factor(row_number())) %>%
+  pivot_longer(cols = starts_with("estrategia"),
+               names_to = "Estrategia",
+               values_to = "Respuesta") %>%
+  mutate(Estrategia = factor(Estrategia),
+         Respuesta = factor(Respuesta))
+```
+
+## Verificación de las condiciones
+
+```{r p1-condiciones}
+# 1. La respuesta es dicotómica
+levels(datos_largos$Respuesta)
+
+# 2. La estrategia es una variable categórica con k = 3 niveles
+k_estrategias <- nlevels(datos_largos$Estrategia)
+k_estrategias
+
+# 3. Tamaño de la muestra: n * k >= 24
+n_personas <- nlevels(datos_largos$Persona)
+n_personas * k_estrategias
+```
+
+* **La respuesta es dicotómica:** se cumple, porque solo hay dos valores posibles: aceptación (A) y rechazo (R).
+* **La estrategia es categórica:** se cumple, porque son tres estrategias distintas, aplicadas a las mismas personas.
+* **Independencia:** se cumple. Las personas se obtuvieron al azar (con la semilla 112) desde un archivo de `r n_poblacion` personas, y las 50 elegidas son menos del 10 % de ellas (el 10 % de `r n_poblacion` es `r 0.1 * n_poblacion`). Por lo tanto, las respuestas de una persona no dependen de las de otra, y la dependencia que hay entre las tres respuestas de una misma persona es la que la prueba contempla al usar a cada persona como bloque. Si esta condición no se cumpliera, el valor p no sería confiable y ninguna corrección lo arreglaría.
+* **Tamaño de la muestra:** se cumple la regla n · k ≥ 24, porque n · k = `r n_personas` · `r k_estrategias` = `r n_personas * k_estrategias`. Si no se cumpliera, la aproximación a la distribución χ² no sería adecuada y el valor p podría ser inexacto.
+
+## Prueba Q de Cochran y procedimiento post hoc
+
+```{r p1-prueba}
+# Prueba ómnibus
+prueba_q <- cochran.qtest(Respuesta ~ Estrategia | Persona, data = datos_largos)
+print(prueba_q)
+
+# La prueba Q de Cochran es ómnibus: solo corresponde un procedimiento post hoc si
+# rechaza H0, para saber qué estrategias difieren. Como se rechaza (ver más abajo),
+# se aplica la prueba de McNemar por pares (sin corrección de continuidad)
+# con la corrección de Holm.
+posthoc_p1 <- pairwiseMcnemar(Respuesta ~ Estrategia | Persona, data = datos_largos,
+                              test = "mcnemar", correct = FALSE, method = "holm")
+print(posthoc_p1)
+
+# Valores p ajustados (última columna de la tabla de pares) y proporciones de aceptación
+tabla_pares <- posthoc_p1$Pairwise
+p_ajustados <- tabla_pares[[ncol(tabla_pares)]]
+frase_pares <- paste0(tabla_pares$Comparison, " (p ajustado = ", fmt(p_ajustados, 4), ")",
+                      collapse = "; ")
+
+aceptacion <- datos_largos %>%
+  group_by(Estrategia) %>%
+  summarise(proporcion = mean(Respuesta == "A"))
+frase_proporciones <- paste0(aceptacion$Estrategia, ": ",
+                             fmt(aceptacion$proporcion * 100, 0), " %", collapse = "; ")
+estrategia_mayor <- aceptacion$Estrategia[which.max(aceptacion$proporcion)]
+```
+
+## Conclusión
+
+Se aplicó la prueba Q de Cochran y se obtuvo Q = `r fmt(as.numeric(prueba_q$statistic), 2)`, con `r as.numeric(prueba_q$parameter)` grados de libertad y un valor p = `r fmt(prueba_q$p.value, 5)`. Como este valor es menor que el nivel de significación α = `r fmt(alfa, 2)`, se rechaza la hipótesis nula en favor de la alternativa: hay evidencia suficiente para afirmar que la proporción de personas que aceptan es distinta con al menos una de las estrategias.
+
+El procedimiento post hoc (prueba de McNemar por pares, sin corrección de continuidad y con la corrección de Holm) entregó los siguientes resultados: `r frase_pares`. Las proporciones de aceptación son: `r frase_proporciones`. La estrategia con mayor aceptación es `r estrategia_mayor`, y es la que se diferencia de las otras dos. Entre la estrategia 1 y la estrategia 3 no hay evidencia suficiente de una diferencia. Por lo tanto, la agencia puede concluir que las estrategias no son igual de efectivas, y que la estrategia 2 es la que logra más aceptación.
+
+# Pregunta 2
+
+Una organización de conservación de la fauna silvestre estudia manadas de tres tipos de animales herbívoros en reservas naturales africanas. Durante tres días consecutivos del mes de febrero, se registró la especie de los animales que se acercaron a beber agua al principal afluente de cada una de las reservas Etosha y Mahago, hasta completar 30 observaciones en cada reserva. Se registraron 4 elefantes, 21 antílopes y 5 cebras en la primera, y 14 elefantes, 7 antílopes y 9 cebras en la segunda.
+
+¿Existe evidencia de que la proporción de especies es la misma en ambas reservas?
+
+## Prueba elegida
+
+Se utilizará la prueba χ² de homogeneidad, porque queremos comparar la distribución de una variable categórica de tres categorías (la especie: elefantes, antílopes y cebras) entre dos poblaciones (las reservas Etosha y Mahago), a partir de dos muestras independientes de tamaño fijo (30 observaciones en cada reserva).
+
+## Hipótesis
+
+* H0: Etosha y Mahago tienen la misma distribución de especies de animales que se acercan a beber agua.
+* HA: las distribuciones de especies son distintas, es decir, la proporción de al menos una especie es distinta entre las reservas.
+
+## Procedimiento
+
+```{r p2-tabla}
+# Tabla de contingencia con las frecuencias del enunciado (se escriben una sola vez)
+tabla_especies <- matrix(c(4, 21, 5,
+                           14, 7, 9),
+                         nrow = 2, byrow = TRUE,
+                         dimnames = list("Reserva" = c("Etosha", "Mahago"),
+                                         "Especie" = c("Elefante", "Antílope", "Cebra")))
+
+# Prueba χ² de homogeneidad (se calcula una sola vez)
+prueba_chi <- suppressWarnings(chisq.test(tabla_especies))
+
+# Verificación de la condición: todas las frecuencias esperadas deben ser al menos 5
+prueba_chi$expected
+all(prueba_chi$expected >= 5)
+
+print(prueba_chi)
+```
+
+## Verificación de las condiciones
+
+* **Frecuencias esperadas:** todas son al menos 5 (la menor es `r min(prueba_chi$expected)`), por lo que la distribución χ² es una buena aproximación. Si alguna fuera menor que 5, la aproximación no sería adecuada y habría que usar una prueba exacta.
+* **Independencia:** el enunciado indica que se registraron 30 observaciones en cada reserva, y las dos muestras corresponden a reservas distintas, por lo que se pueden tratar como independientes entre sí. Dentro de cada reserva, supondríamos que cada observación es de un animal distinto y que cada muestra es menos del 10 % de los animales de su población. Sin embargo, esta condición es dudosa en este estudio, porque las observaciones se recogieron durante tres días consecutivos en el mismo afluente y un mismo animal puede haberse contado varias veces. Lo discutimos en la sección de la pregunta incógnita.
+
+## Procedimiento post hoc
+
+La prueba χ² de homogeneidad es ómnibus: solo lleva post hoc si rechaza H0, para saber en qué especies difieren las reservas. Como se rechaza (ver la conclusión), el post hoc compara cada especie contra el resto en una tabla de 2 × 2, con χ² sin la corrección de Yates (o la prueba exacta de Fisher si alguna frecuencia esperada queda bajo 5) y la corrección de Holm.
+
+```{r p2-posthoc}
+# Para cada especie: tabla de 2 × 2 (esa especie contra el resto) por reserva
+resultados_especie <- lapply(colnames(tabla_especies), function(especie) {
+  tabla_2x2 <- cbind(especie = tabla_especies[, especie],
+                     resto = rowSums(tabla_especies) - tabla_especies[, especie])
+  esperadas <- suppressWarnings(chisq.test(tabla_2x2, correct = FALSE))$expected
+
+  if (all(esperadas >= 5)) {
+    p_valor <- chisq.test(tabla_2x2, correct = FALSE)$p.value
+    metodo <- "χ² sin corrección de Yates"
+  } else {
+    p_valor <- fisher.test(tabla_2x2)$p.value
+    metodo <- "Fisher"
+  }
+  data.frame(Especie = especie, Metodo = metodo, p = p_valor)
+})
+
+posthoc_especies <- bind_rows(resultados_especie) %>%
+  mutate(p_holm = p.adjust(p, method = "holm"))
+print(posthoc_especies)
+
+# Proporción de cada especie en cada reserva
+proporciones_especies <- prop.table(tabla_especies, margin = 1)
+round(proporciones_especies, 3)
+especies_distintas <- posthoc_especies$Especie[posthoc_especies$p_holm < alfa]
+```
+
+## Conclusión
+
+La prueba χ² de homogeneidad entregó χ² = `r fmt(as.numeric(prueba_chi$statistic), 2)`, con `r as.numeric(prueba_chi$parameter)` grados de libertad y un valor p = `r fmt(prueba_chi$p.value, 4)`. Como p es menor que α = `r fmt(alfa, 2)`, se rechaza la hipótesis nula en favor de la alternativa: hay evidencia suficiente de que la distribución de especies es distinta entre Etosha y Mahago.
+
+El post hoc (cada especie contra el resto, con la corrección de Holm) muestra que difieren las proporciones de `r paste(especies_distintas, collapse = " y ")`. Los elefantes son proporcionalmente más frecuentes en Mahago (`r fmt(proporciones_especies["Mahago", "Elefante"] * 100, 1)` %) que en Etosha (`r fmt(proporciones_especies["Etosha", "Elefante"] * 100, 1)` %), y los antílopes lo son en Etosha (`r fmt(proporciones_especies["Etosha", "Antílope"] * 100, 1)` %) más que en Mahago (`r fmt(proporciones_especies["Mahago", "Antílope"] * 100, 1)` %). Para las cebras (`r fmt(proporciones_especies["Etosha", "Cebra"] * 100, 1)` % en Etosha y `r fmt(proporciones_especies["Mahago", "Cebra"] * 100, 1)` % en Mahago) no hay evidencia suficiente de una diferencia (p ajustado = `r fmt(posthoc_especies$p_holm[posthoc_especies$Especie == "Cebra"], 3)`). Esta conclusión depende de que las observaciones sean independientes, condición que en este estudio es dudosa.
+
+# Pregunta 3
+
+Una organización dedicada a la rehabilitación de villanos ha observado que muchos de ellos ingresan al programa con niveles elevados de hostilidad. Para abordar este problema, decidieron implementar un nuevo programa de bienvenida diseñado para reducir la hostilidad y facilitar la reintegración a la sociedad. Para evaluar la efectividad de este programa, se reclutó a un grupo de 20 villanos a quienes se les midió el nivel de hostilidad (alto o bajo) antes y después de participar en el programa de bienvenida. Los resultados se presentan a continuación: 2 villanos no mostraron hostilidad ni antes ni después. 15 villanos que inicialmente mostraban hostilidad dejaron de hacerlo. 2 villanos mantuvieron un elevado nivel de hostilidad. El otro villano desarrolló síntomas de hostilidad tras participar en el programa cuando antes no era hostil.
+
+¿Qué se puede concluir acerca de la efectividad del nuevo programa de bienvenida para reducir la hostilidad en los villanos?
+
+## Prueba elegida
+
+Se utilizará la prueba de McNemar, porque la variable (hostilidad, alta o baja) es dicotómica y se mide dos veces en los mismos villanos, antes y después del programa: son datos apareados, que se resumen en una tabla de 2 × 2. Con ella se compara si los cambios en un sentido (de hostilidad alta a baja) son tan frecuentes como los cambios en el otro sentido.
+
+## Hipótesis
+
+* H0: los villanos que cambian de nivel de hostilidad lo hacen con la misma frecuencia en un sentido que en el otro; es decir, el programa no cambia la proporción de villanos con hostilidad alta.
+* HA: los cambios en un sentido son más frecuentes que en el otro; es decir, el programa cambia la proporción de villanos con hostilidad alta.
+
+## Procedimiento
+
+```{r p3}
+# Tabla de 2 × 2 con las frecuencias del enunciado (filas: antes; columnas: después)
+tabla_hostilidad <- matrix(c(2, 1,
+                             15, 2),
+                           nrow = 2, byrow = TRUE,
+                           dimnames = list("Antes" = c("Baja", "Alta"),
+                                           "Después" = c("Baja", "Alta")))
+
+# Casos que cambian (pares discordantes)
+cambian_a_baja <- tabla_hostilidad["Alta", "Baja"]
+cambian_a_alta <- tabla_hostilidad["Baja", "Alta"]
+n_cambian <- cambian_a_baja + cambian_a_alta
+
+# Prueba de McNemar sin corrección de continuidad (no se recomienda usarla)
+prueba_mcnemar <- mcnemar.test(tabla_hostilidad, correct = FALSE)
+print(prueba_mcnemar)
+```
+
+## Verificación de las condiciones
+
+* **La variable es dicotómica:** se cumple, porque la hostilidad es alta o baja.
+* **Datos apareados:** se cumple, porque los mismos 20 villanos se miden antes y después del programa.
+* **Número de cambios:** para usar la aproximación a la distribución χ² se piden más de 10 casos que cambian (b + c > 10), contando solo los casos que cambian y no todos los villanos. Aquí cambian `r cambian_a_baja` + `r cambian_a_alta` = `r n_cambian` villanos, por lo que se cumple. Si no se cumpliera, habría que usar la versión exacta de la prueba.
+* **Independencia:** el enunciado indica que se reclutó a un grupo de 20 villanos distintos, y cada uno aporta una sola pareja de mediciones (antes y después). No hay nada en el enunciado que sugiera que la participación o la hostilidad de un villano dependa de la de otro, por lo que se consideran independientes entre sí. Si no lo fueran, el valor p no sería confiable.
+
+## Conclusión
+
+Se aplicó la prueba de McNemar sin corrección de continuidad y se obtuvo χ² = `r fmt(as.numeric(prueba_mcnemar$statistic), 2)`, con `r as.numeric(prueba_mcnemar$parameter)` grado de libertad y un valor p = `r fmt(prueba_mcnemar$p.value, 5)`. Como p es menor que el nivel de significación α = `r fmt(alfa, 2)`, se rechaza la hipótesis nula en favor de la alternativa. Hay evidencia suficiente de que el programa de bienvenida cambia la hostilidad de los villanos, y el sentido es una reducción: `r cambian_a_baja` villanos pasaron de hostilidad alta a baja, contra `r cambian_a_alta` que pasó de baja a alta. Por lo tanto, se puede afirmar que el programa nuevo es efectivo para reducir la hostilidad.
+
+# Pregunta 4
+
+Durante un apocalipsis zombie, un grupo de 10 mujeres y 14 hombres sobrevivientes se encuentra buscando desesperadamente refugio y encuentran dos edificios abandonados que podrían servir: una escuela y un centro comercial. Algunas personas piensan que la escuela es más segura, mientras que otras consideran que el centro comercial es más seguro. Cada persona elige por separado, sin conocer la elección de las demás, y se observa que 6 mujeres y 10 hombres eligen refugiarse en la escuela abandonada mientras que los otros optan por el centro comercial.
+
+¿Hay relación entre el sexo de la persona y el edificio abandonado que encuentra más seguro?
+
+## Prueba elegida
+
+Se utilizará la prueba exacta de Fisher, porque son dos variables dicotómicas (el sexo y el edificio elegido) observadas en dos muestras independientes (mujeres y hombres), resumidas en una tabla de 2 × 2 en la que alguna frecuencia esperada es menor que 5, por lo que la prueba χ² de independencia no es adecuada.
+
+## Hipótesis
+
+* H0: el sexo de la persona y el edificio abandonado que encuentra más seguro son independientes.
+* HA: el sexo de la persona y el edificio abandonado que encuentra más seguro están relacionados.
+
+## Procedimiento
+
+```{r p4}
+# Tabla de 2 × 2 con las frecuencias del enunciado
+tabla_refugio <- matrix(c(6, 4,
+                          10, 4),
+                        nrow = 2, byrow = TRUE,
+                        dimnames = list("Sexo" = c("Mujer", "Hombre"),
+                                        "Edificio" = c("Escuela", "Centro comercial")))
+
+# Frecuencias esperadas: muestran por qué no corresponde la prueba χ²
+esperadas_refugio <- suppressWarnings(chisq.test(tabla_refugio, correct = FALSE))$expected
+esperadas_refugio
+
+# Prueba exacta de Fisher
+prueba_fisher <- fisher.test(tabla_refugio)
+print(prueba_fisher)
+
+# Proporción de cada grupo que elige la escuela
+prop_escuela <- tabla_refugio[, "Escuela"] / rowSums(tabla_refugio)
+```
+
+## Verificación de las condiciones
+
+* **Dos variables dicotómicas en una tabla de 2 × 2:** se cumple.
+* **Frecuencias esperadas:** la menor es `r fmt(min(esperadas_refugio), 2)`, menor que 5. No es una condición de la prueba de Fisher, sino lo que deja fuera a la prueba χ² y hace preferible a la de Fisher.
+* **Independencia de las observaciones:** se cumple, porque el enunciado indica que cada persona elige por separado, sin conocer la elección de las demás, de modo que la elección de una persona no influye en la de otra. Mujeres y hombres son grupos distintos de personas, por lo que las dos muestras son independientes.
+
+Una prueba de Fisher no necesita un procedimiento post hoc.
+
+## Conclusión
+
+La prueba exacta de Fisher entregó un valor p = `r fmt(prueba_fisher$p.value, 3)` y una razón de odds estimada de `r fmt(as.numeric(prueba_fisher$estimate), 2)` (intervalo de confianza del 95 %: de `r fmt(prueba_fisher$conf.int[1], 2)` a `r fmt(prueba_fisher$conf.int[2], 2)`). Como p es mayor que el nivel de significación α = `r fmt(alfa, 2)`, no se rechaza la hipótesis nula: no hay evidencia suficiente de una relación entre el sexo de la persona y el edificio que encuentra más seguro. Entre las mujeres, `r fmt(prop_escuela["Mujer"] * 100, 1)` % eligió la escuela, y entre los hombres, `r fmt(prop_escuela["Hombre"] * 100, 1)` %; con estos datos esa diferencia es compatible con el azar. Como el intervalo de confianza de la razón de odds es muy amplio, con tan pocas personas tampoco se puede descartar una relación importante.
+
+# Pregunta incógnita
+
+El enunciado cuya recolección de datos no cumple una condición de la prueba que aplicamos es el de la **pregunta 2**, y la condición que falla es la **independencia de las observaciones**.
+
+**Por qué falla.** El enunciado dice que las observaciones se registraron durante tres días consecutivos, en el mismo afluente, hasta completar 30 en cada reserva. Un mismo animal puede acercarse a beber agua varias veces, y los animales de una manada llegan juntos, de modo que el mismo individuo puede contarse más de una vez. Entonces las observaciones no son de animales distintos: unas dependen de otras.
+
+**Consecuencia.** La prueba χ² supone que las observaciones son independientes. Como en este enunciado no lo son, no se puede confiar en el valor p ni en la conclusión que obtuvimos en la pregunta 2: que la distribución de especies es distinta entre Etosha y Mahago. El problema no es la aproximación a la distribución χ², por lo que usar una prueba exacta tampoco lo resolvería, ya que también supone observaciones independientes. Si la misma muestra de animales se hubiera observado en ambas reservas, los datos serían apareados y correspondería otra prueba.
+
+**Cambio en el diseño.** Habría que registrar a cada animal una sola vez, por ejemplo identificándolo (con una marca o un collar) y contándolo solo la primera vez que se acerca, o registrando solo una observación por animal. Así, cada observación corresponde a un animal distinto y son independientes. Aumentar el número de observaciones no lo resuelve, porque seguiría habiendo animales contados varias veces.
